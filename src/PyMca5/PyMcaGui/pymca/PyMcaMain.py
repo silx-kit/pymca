@@ -121,11 +121,45 @@ try:
 except Exception:
     _logger.info("Cannot import SilxScatterWindow")
 
+
+def _isNouveau():
+    """
+    nouveau driver can "freeze" the whole computer
+    when an OpenGL program closes.
+    """
+    # nouveau: default Linux driver of NVIDIA cards
+    # the old card (before Turing) or old OS (Mesa < 25.1) can get issue.
+    # No reliable way to detect issue, so any card on nouveau is blocked.
+    # Solution for users is to install the NVIDIA driver.
+    # Not NVIDIA (Intel, AMD): fine.
+    import glob
+    for path in glob.glob("/sys/bus/pci/drivers/nouveau/*:*"):
+        try:
+            # boot_vga: only the card showing the desktop matters
+            # (in case of many GPUs).
+            with open(os.path.join(path, "boot_vga")) as f:
+                bootVga = f.read().strip()
+        except OSError:
+            continue
+        if bootVga == "1":
+            return True
+    return False
+
+
 # check that OpenGL is actually supported (ESRF rnice problems)
 OPENGL_DRIVERS_OK = True
 if sys.platform.startswith("linux"):
     import subprocess
-    if subprocess.call("which glxinfo > /dev/null", shell=True) == 0:
+    if _isNouveau():
+        OPENGL_DRIVERS_OK = False
+        isSilxGLAvailable = False
+        OBJECT3D = False
+        _logger.warning("OpenGL is blocked because the NVIDIA card uses the "
+                        "nouveau driver, which can freeze the computer. "
+                        "Please install the NVIDIA driver, or start PyMca "
+                        "with --backend opengl to use OpenGL plots at your "
+                        "own risk.")
+    elif subprocess.call("which glxinfo > /dev/null", shell=True) == 0:
         try:
             # no answer (e.g. broken remote display) means no OpenGL
             glxinfoError = subprocess.call("glxinfo > /dev/null",
