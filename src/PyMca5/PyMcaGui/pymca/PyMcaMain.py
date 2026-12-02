@@ -35,6 +35,7 @@ if __name__== '__main__':
     PyMcaAppInit.init_before_app_import()
 
 import os
+import glob
 import sys
 import profile
 import pstats
@@ -125,7 +126,30 @@ except Exception:
 OPENGL_DRIVERS_OK = True
 if sys.platform.startswith("linux"):
     import subprocess
-    if subprocess.call("which glxinfo > /dev/null", shell=True) == 0:
+    # nouveau driver can "freeze" the whole computer
+    # when an OpenGL program closes.
+    # nouveau: default Linux driver of NVIDIA cards
+    # the old card (before Turing) or old OS (Mesa < 25.1) can get issue.
+    # No reliable way to detect issue, so any card on nouveau is blocked.
+    # Solution for users is to install the NVIDIA driver.
+    # Not NVIDIA (Intel, AMD): fine.
+    # boot_vga: only the card showing the desktop matters
+    # (in case of many GPUs).
+    nouveauDriver = False
+    for bootVga in glob.glob("/sys/bus/pci/drivers/nouveau/*:*/boot_vga"):
+        with open(bootVga) as f:
+            if f.read().strip() == "1":
+                nouveauDriver = True
+    if nouveauDriver:
+        OPENGL_DRIVERS_OK = False
+        isSilxGLAvailable = False
+        OBJECT3D = False
+        _logger.warning("OpenGL is blocked because the NVIDIA card uses the "
+                        "nouveau driver, which can freeze the computer. "
+                        "Please install the NVIDIA driver, or start PyMca "
+                        "with --backend opengl to use OpenGL plots at your "
+                        "own risk.")
+    elif subprocess.call("which glxinfo > /dev/null", shell=True) == 0:
         try:
             # no answer (e.g. broken remote display) means no OpenGL
             glxinfoError = subprocess.call("glxinfo > /dev/null",
