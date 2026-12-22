@@ -142,8 +142,6 @@ if sys.platform.startswith("linux"):
                 nouveauDriver = True
     if nouveauDriver:
         OPENGL_DRIVERS_OK = False
-        isSilxGLAvailable = False
-        OBJECT3D = False
         _logger.warning("OpenGL is blocked because the NVIDIA card uses the "
                         "nouveau driver, which can freeze the computer. "
                         "Please install the NVIDIA driver, or start PyMca "
@@ -279,11 +277,13 @@ class PyMcaMain(PyMcaMdi.PyMcaMdi):
                 self.scanWindow = ScanWindow.ScanWindow(info=True,
                                                         backend=backend)
                 self.scanWindow._togglePointsSignal()
-                if OBJECT3D or isSilxGLAvailable:
+                self.glWindow = None
+                if (OBJECT3D or isSilxGLAvailable) and \
+                   (OPENGL_DRIVERS_OK or backend in CliUtils.GL_BACKENDS):
                     self.glWindow = SceneGLWindow.SceneGLWindow()
                 self.mainTabWidget.addTab(self.mcaWindow, "MCA")
                 self.mainTabWidget.addTab(self.scanWindow, "SCAN")
-                if OBJECT3D or isSilxGLAvailable:
+                if self.glWindow is not None:
                     self.mainTabWidget.addTab(self.glWindow, "OpenGL")
                 self.mdi.addSubWindow(self.mainTabWidget)
                 #print "Markus patch"
@@ -546,7 +546,7 @@ class PyMcaMain(PyMcaMdi.PyMcaMdi):
             self._widgetDict[id(widget)] = widget
         else:
             # `debug` instead of `info` to avoid spam during `auto-refresh`
-            if OBJECT3D or isSilxGLAvailable:
+            if self.glWindow is not None:
                 if ddict['dataobject'].info['selectiontype'] == "1D":
                     _logger.debug("1D selection")
                     self.mcaWindow._addSelection(dictOrList)
