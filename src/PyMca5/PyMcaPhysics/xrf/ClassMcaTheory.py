@@ -1971,8 +1971,12 @@ class McaTheory(object):
             codes[0, i] = Gefit.CQUOTED
             if self.config['peakshape']['fixedeta_factor'] or linearfit:
                 codes[0,i] = Gefit.CFIXED
-            codes[1,i] = max(newpar[i] + self.config['peakshape']['deltaeta_factor'], 0.0)
-            codes[2,i] = min(newpar[i] - self.config['peakshape']['deltaeta_factor'], 1.0)
+            codes[1,i] = min(newpar[i] + self.config['peakshape']['deltaeta_factor'], 1.0)
+            codes[2,i] = newpar[i] - self.config['peakshape']['deltaeta_factor']
+        # only the energy of the first channel can be negative
+        positive = codes[0] == Gefit.CQUOTED
+        positive[PARAMETERS.index('Zero')] = False
+        codes[1:,positive] = numpy.maximum(codes[1:,positive], 0.0)
         #"""
         #firstshot=mcatheory(newpar,x)
         #a linear fit does not need an initial estimate of the areas
