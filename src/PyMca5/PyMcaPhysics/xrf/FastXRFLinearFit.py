@@ -763,7 +763,7 @@ class FastXRFLinearFit(object):
         """
         for k in range(spectra.shape[1]):
             # obtain the smoothed spectrum
-            background = SpecfitFuns.SavitskyGolay(spectra[:, k],
+            background = ClassMcaTheory.smoothSpectrum(spectra[:, k],
                                     config['fit']['stripfilterwidth'])
             lastAnchor = 0
             for anchor in anchorslist:

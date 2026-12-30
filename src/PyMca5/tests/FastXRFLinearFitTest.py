@@ -37,6 +37,7 @@ import numpy
 import tempfile
 import shutil
 from PyMca5.tests import XrfData
+from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
 from PyMca5.PyMcaPhysics.xrf import FastXRFLinearFit
 from PyMca5.PyMcaPhysics.xrf.XRFBatchFitOutput import OutputBuffer
 
@@ -149,6 +150,48 @@ class testFastXRFLinearFit(unittest.TestCase):
         h5.close()
         h5 = None
 
+    def testSnipBackground(self):
+        """The fast fit gives the same result as a linear fit of each spectrum"""
+        data, _ = XrfData.generateXRFData(nRows=1, nColumns=2, same=False)
+        data = data[0].astype(numpy.float64)
+        configuration = XrfData.generateXRFConfig()
+        configuration["fit"]["stripflag"] = 1
+        configuration["fit"]["stripalgorithm"] = 1
+        configuration["fit"]["linearfitflag"] = 1
+        # The fast fit does not support pile-up
+        configuration["fit"]["sumflag"] = 0
+        # The peak area of As is negative
+        del configuration["peaks"]["As"]
+
+        for weight in (0,):
+            configuration["fit"]["fitweight"] = int(weight > 0)
+
+            fastFit = FastXRFLinearFit.FastXRFLinearFit()
+            fastFit.setFitConfiguration(configuration)
+            outbuffer = fastFit.fitMultipleSpectra(
+                y=data, weight=weight, refit=False, save=False
+            )
+
+            slowFit = ClassMcaTheory.McaTheory()
+            slowFit.setConfiguration(configuration)
+            for i, spectrum in enumerate(data[0]):
+                slowFit.setData(
+                    x=numpy.arange(spectrum.size),
+                    y=spectrum,
+                    xmin=configuration["fit"]["xmin"],
+                    xmax=configuration["fit"]["xmax"],
+                )
+                slowFit.estimate()
+                parameters, _, errors = slowFit.startfit(digest=0)[:3]
+                nGlobal = slowFit.NGLOBAL
+                numpy.testing.assert_allclose(
+                    outbuffer["parameters"][:, 0, i], parameters[nGlobal:], rtol=1e-4
+                )
+                numpy.testing.assert_allclose(
+                    outbuffer["uncertainties"][:, 0, i], errors[nGlobal:], rtol=1e-4
+                )
+
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -158,6 +201,7 @@ def getSuite(auto=True):
     else:
         # use a predefined order
         testSuite.addTest(testFastXRFLinearFit("testCommand"))
+        testSuite.addTest(testFastXRFLinearFit("testSnipBackground"))
     return testSuite
 
 

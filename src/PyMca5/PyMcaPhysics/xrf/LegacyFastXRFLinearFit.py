@@ -374,7 +374,7 @@ class FastXRFLinearFit(object):
                 if config['fit']['stripflag']:
                     for k in range(jStep):
                         # obtain the smoothed spectrum
-                        background=SpecfitFuns.SavitskyGolay(chunk[:, k],
+                        background=ClassMcaTheory.smoothSpectrum(chunk[:, k],
                                                 config['fit']['stripfilterwidth'])
                         lastAnchor = 0
                         for anchor in anchorslist:
@@ -510,7 +510,7 @@ class FastXRFLinearFit(object):
                 if config['fit']['stripflag']:
                     for k in range(spectra.shape[1]):
                         # obtain the smoothed spectrum
-                        background=SpecfitFuns.SavitskyGolay(spectra[:, k],
+                        background=ClassMcaTheory.smoothSpectrum(spectra[:, k],
                                                 config['fit']['stripfilterwidth'])
                         lastAnchor = 0
                         for anchor in anchorslist:
