@@ -143,6 +143,25 @@ class testPyMcaBatch(TestCaseQt):
         self.assertTrue((numpy.diff(sorted(chunks)) == 1).all(), msg)
         self.assertTrue(len(chunks) <= nBatches, msg)
 
+    def testMergeUndefinedValues(self):
+        from PyMca5.PyMcaCore.PyMcaBatchBuildOutput import PyMcaBatchBuildOutput
+
+        # Each process fits one of the two rows and leaves the other one at NaN.
+        # The uncertainty in the second row is not defined.
+        header = "Point  row  column  Fe_K  s(Fe_K)\n"
+        parts = ["0  0  0  5  1\n1  1  0  nan  nan\n\n",
+                 "0  0  0  nan  nan\n1  1  0  0  nan\n\n"]
+        for i, part in enumerate(parts):
+            filename = os.path.join(self.path, 'map_%06d_partial.dat' % i)
+            with open(filename, 'w') as f:
+                f.write(header + part)
+
+        _, (filename,), _ = PyMcaBatchBuildOutput(self.path).buildOutput()
+
+        merged = numpy.loadtxt(filename, skiprows=1)
+        expected = [[0, 0, 0, 5, 1], [1, 1, 0, 0, numpy.nan]]
+        numpy.testing.assert_array_equal(merged, expected)
+
     def testFastFitEdfMap(self):
         self._assertFastFitMap('edf')
 
@@ -672,6 +691,7 @@ def getSuite(auto=True):
         # use a predefined order
         testSuite.addTest(testPyMcaBatch("testCommand"))
         testSuite.addTest(testPyMcaBatch("testSubCommands"))
+        testSuite.addTest(testPyMcaBatch("testMergeUndefinedValues"))
         testSuite.addTest(testPyMcaBatch("testFastFitEdfMap"))
         testSuite.addTest(testPyMcaBatch("testSlowFitEdfMap"))
         testSuite.addTest(testPyMcaBatch("testSlowRoiFitEdfMap"))
