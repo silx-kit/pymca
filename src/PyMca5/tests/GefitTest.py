@@ -195,6 +195,19 @@ class testGefit(unittest.TestCase):
         self._assertExactSolution((self.gefit.CQUOTED, 5, 12), free,
                                   others, [5, 0, 0], amplitudes=(-20, 30, 100))
 
+    def testGefitLinearRelatedParameters(self):
+        """
+        The linear fit subtracts the contribution of what is not fitted
+        """
+        self.testGefitImport()
+        free = (self.gefit.CFREE, 0, 0)
+        self._assertExactSolution(free, (self.gefit.CFACTOR, 0, 1.2),
+                                  [[1, 1.2, 0], [0, 0, 1]], [0, 0, 0], linear=1)
+        self._assertExactSolution(free, (self.gefit.CDELTA, 0, 8),
+                                  [[1, 1, 0], [0, 0, 1]], [0, 8, 0], linear=1)
+        self._assertExactSolution(free, (self.gefit.CSUM, 0, 60),
+                                  [[1, -1, 0], [0, 0, 1]], [0, 60, 0], linear=1)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -209,6 +222,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitPositiveParameter"))
         testSuite.addTest(testGefit("testGefitAllParametersAtZero"))
         testSuite.addTest(testGefit("testGefitQuotedParameter"))
+        testSuite.addTest(testGefit("testGefitLinearRelatedParameters"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
