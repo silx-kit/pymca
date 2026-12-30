@@ -180,6 +180,21 @@ class testGefit(unittest.TestCase):
         self.assertEqual(fittedpar, [0.0])
         self.assertEqual(sigmapar, [0.0])
 
+    def testGefitQuotedParameter(self):
+        """
+        A quoted parameter is at its limit when the solution without constraint is
+        beyond the limit
+        """
+        self.testGefitImport()
+        free = (self.gefit.CFREE, 0, 0)
+        others = [[0, 1, 0], [0, 0, 1]]
+        self._assertExactSolution((self.gefit.CQUOTED, 5, 100), free,
+                                  numpy.identity(3), [0, 0, 0])
+        self._assertExactSolution((self.gefit.CQUOTED, 5, 12), free,
+                                  others, [12, 0, 0])
+        self._assertExactSolution((self.gefit.CQUOTED, 5, 12), free,
+                                  others, [5, 0, 0], amplitudes=(-20, 30, 100))
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -193,6 +208,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitNegativeFactor"))
         testSuite.addTest(testGefit("testGefitPositiveParameter"))
         testSuite.addTest(testGefit("testGefitAllParametersAtZero"))
+        testSuite.addTest(testGefit("testGefitQuotedParameter"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
