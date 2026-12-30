@@ -41,7 +41,6 @@ import logging
 
 import numpy
 
-from PyMca5.PyMcaMath.linalg import lstsq
 from PyMca5.PyMcaMath.fitting import Gefit
 from PyMca5.PyMcaMath.fitting import SpecfitFuns
 from PyMca5.PyMcaIO import ConfigDict
@@ -51,6 +50,7 @@ from PyMca5.PyMcaMisc import CliUtils
 
 from . import ClassMcaTheory
 from . import ConcentrationsTool
+from .FastXRFLinearFit import _lstsqWithPileup
 
 _logger = logging.getLogger(__name__)
 
@@ -344,6 +344,15 @@ class FastXRFLinearFit(object):
         results = numpy.zeros((nFree, nRows, nColumns), numpy.float32)
         uncertainties = numpy.zeros((nFree, nRows, nColumns), numpy.float32)
 
+        # photons that are not in the pile-up peaks
+        if concentrations and config['fit']['sumflag']:
+            counts = numpy.stack([data[i].sum(axis=-1, dtype=numpy.float64)
+                                  for i in range(nRows)])
+            if hasattr(liveTimeFactor, "shape"):
+                liveTimeFactor = liveTimeFactor.reshape(nRows, nColumns)
+            liveTimeFactor = liveTimeFactor * \
+                self._mcaTheory._getPileupFactor(self._mcaTheory.parameters, counts)
+
         #perform the initial fit
         _logger.debug("Configuration elapsed = %f", time.time() - t0)
         t0 = time.time()
@@ -395,12 +404,12 @@ class FastXRFLinearFit(object):
                 #print("SHAPES")
                 #print(derivatives.shape)
                 #print(chunk[:,:(jEnd - jStart)].shape)
-                ddict=lstsq(derivatives, chunk[:,:(jEnd - jStart)],
-                            sigma_b=sigma_b,
-                            weight=weight,
-                            digested_output=True,
-                            svd=SVD,
-                            last_svd=last_svd)
+                ddict, _ = _lstsqWithPileup(self._mcaTheory, derivatives,
+                                            chunk[:,:(jEnd - jStart)],
+                                            sigma_b=sigma_b,
+                                            weight=weight,
+                                            svd=SVD,
+                                            last_svd=last_svd)
                 last_svd = ddict.get('svd', None)
                 parameters = ddict['parameters']
                 results[:, i, jStart:jEnd] = parameters
@@ -526,11 +535,10 @@ class FastXRFLinearFit(object):
                                                        config['fit']['snipwidth'],
                                                        0)
                         spectra[:, k] -= background
-                ddict = lstsq(A, spectra,
-                              sigma_b=sigma_b,
-                              weight=weight,
-                              digested_output=True,
-                              svd=SVD)
+                ddict, _ = _lstsqWithPileup(self._mcaTheory, A, spectra,
+                                            sigma_b=sigma_b,
+                                            weight=weight,
+                                            svd=SVD)
                 idx = 0
                 for i in range(nFree):
                     if i in badParameters:
@@ -616,6 +624,12 @@ class FastXRFLinearFit(object):
                                         numpy.float32)
 
 
+            # Counts in the peaks with their tails and step
+            tailFactors = self._mcaTheory._getTailFactors(self._mcaTheory.parameters)
+            names = self._mcaTheory.PARAMETERS[self._mcaTheory.NGLOBAL:]
+            areas = [results[nFreeBackgroundParameters + i] * tailFactors[names.index(group)]
+                     for i, group in enumerate(fitresult['result']['groups'])]
+
             referenceElement = addInfo['ReferenceElement']
             referenceTransitions = addInfo['ReferenceTransitions']
             _logger.debug("Reference <%s>  transition <%s>",
@@ -632,7 +646,7 @@ class FastXRFLinearFit(object):
                         if hasattr(liveTimeFactor, "shape"):
                             liveTimeFactor = liveTimeFactor.reshape(*results[nFreeBackgroundParameters+i].shape)
                     massFractions[counter] = liveTimeFactor * \
-                        results[nFreeBackgroundParameters+i] * \
+                        areas[i] * \
                         (concentrationsResult['mass fraction'][group] / \
                          fitresult['result'][group]['fitarea'])
                     counter += 1
@@ -640,7 +654,7 @@ class FastXRFLinearFit(object):
                         for layer in concentrationsResult['layerlist']:
                             outputDict['names'].append("C(%s)-%s" % (group, layer))
                             massFractions[counter] = liveTimeFactor * \
-                                    results[nFreeBackgroundParameters+i] * \
+                                    areas[i] * \
                                     (concentrationsResult[layer]['mass fraction'][group] / \
                                      fitresult['result'][group]['fitarea'])
                             counter += 1
@@ -667,15 +681,15 @@ class FastXRFLinearFit(object):
                         continue
                     outputDict['names'].append("C(%s)" % group)
                     goodI = results[nFreeBackgroundParameters+i] > 0
-                    tmp = results[nFreeBackgroundParameters+idx][goodI]
-                    massFractions[counter][goodI] = (results[nFreeBackgroundParameters+i][goodI]/(tmp + (tmp == 0))) *\
+                    tmp = areas[idx][goodI]
+                    massFractions[counter][goodI] = (areas[i][goodI]/(tmp + (tmp == 0))) *\
                                 ((referenceArea/fitresult['result'][group]['fitarea']) *\
                                 (concentrationsResult['mass fraction'][group]))
                     counter += 1
                     if len(concentrationsResult['layerlist']) > 1:
                         for layer in concentrationsResult['layerlist']:
                             outputDict['names'].append("C(%s)-%s" % (group, layer))
-                            massFractions[counter][goodI] = (results[nFreeBackgroundParameters+i][goodI]/(tmp + (tmp == 0))) *\
+                            massFractions[counter][goodI] = (areas[i][goodI]/(tmp + (tmp == 0))) *\
                                 ((referenceArea/fitresult['result'][group]['fitarea']) *\
                                 (concentrationsResult[layer]['mass fraction'][group]))
                             counter += 1

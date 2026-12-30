@@ -2270,6 +2270,8 @@ class McaTheory(object):
         result = {}
         result['groups'] = []
         result["chisq"] = self.chisq
+        result['pileupfactor'] = self._getPileupFactor(self.fittedpar, numpy.sum(self.ydata0))
+        tailFactors = self._getTailFactors(self.fittedpar)
         n= self.NGLOBAL
         for group in self.PARAMETERS[n:]:
             # fitatea = self.fittedpar[n + i]
@@ -2278,14 +2280,65 @@ class McaTheory(object):
             result['groups'].append(group)
             result[group]     = {}
             result[group]['peaks']    = self.PEAKS0NAMES[i]
-            if self.__HYPERMET:
-                result[group]['fitarea']  = self.fittedpar[n+i] * \
-                                    (1.0 + self.fittedpar[self.PARAMETERS.index('ST AreaR')])
-            else:
-                result[group]['fitarea']  = self.fittedpar[n+i]
-            result[group]['sigmaarea'] = sigmaarea
+            result[group]['fitarea']  = self.fittedpar[n+i] * tailFactors[i]
+            result[group]['sigmaarea'] = sigmaarea * tailFactors[i]
             i += 1
         return result
+
+    def _getLineTailFactors(self, param, energies):
+        """
+        Counts in the peaks with their tails and step divided by the counts in the
+        peaks without them, for lines at the given energies.
+
+        The tails and the step of a line are between zero and the energy of the line.
+        """
+        factors = numpy.ones(len(energies), numpy.float64)
+        if not self.__HYPERMET:
+            return factors
+        values = dict(zip(self.PARAMETERS, param))
+        if values['ST AreaR']:
+            factors += values['ST AreaR']
+        if values['LT AreaR']:
+            factors += values['LT AreaR'] * \
+                       (1.0 - numpy.exp(-energies / values['LT SlopeR']))
+        if values['STEP HeightR']:
+            # the height is relative to the height of the peak
+            sigma = numpy.sqrt((values['Noise'] / 2.3548) ** 2 + \
+                               energies * values['Fano'] * 0.00385)
+            factors += values['STEP HeightR'] * energies / \
+                       (numpy.sqrt(2 * numpy.pi) * sigma)
+        return factors
+
+    def _getTailFactors(self, param):
+        """
+        Counts in the peaks with their tails and step divided by the counts in the
+        peaks without them, for each peak group.
+        """
+        return [numpy.average(self._getLineTailFactors(param, peaks[:, 1]),
+                              weights=peaks[:, 0])
+                for peaks in self.PEAKS0]
+
+    def _getPileup(self, param, spectrum):
+        """
+        Pile-up of a spectrum in the fitting region
+        """
+        zero, gain = param[:2]
+        firstChannel = int(numpy.ravel(self.xdata)[0])
+        return param[self.PARAMETERS.index('Sum')] * \
+               SpecfitFuns.pileup(spectrum, firstChannel, zero, gain)
+
+    def _getPileupFactor(self, param, counts):
+        """
+        Number of photons divided by the counts of single photons
+
+        counts is the number of counts N in the complete spectrum. After correction
+        for the dead time it is the number of photons. The S counts of single photons
+        and the Sum * S * S pile-up counts add up to N.
+        """
+        if not self.__SUM:
+            return 1.0
+        pileup = max(param[self.PARAMETERS.index('Sum')], 0.0)
+        return 0.5 * (1.0 + numpy.sqrt(1.0 + 4.0 * pileup * counts))
 
     def digestresult(self,outfile=None, info=None):
         param = self.fittedpar
@@ -2333,6 +2386,8 @@ class McaTheory(object):
         else:
                 result['continuum']= 0.0 * xw
         result['pileup']       = pileup
+        result['pileupfactor'] = self._getPileupFactor(self.fittedpar, numpy.sum(self.ydata0))
+        tailFactors = self._getTailFactors(self.fittedpar)
         result['parameters']= self.PARAMETERS
         #result['parameters']= self.parameters
         result['fittedpar'] = self.fittedpar
@@ -2365,13 +2420,10 @@ class McaTheory(object):
             result['groups'].append(group)
             result[group]     = {}
             result[group]['peaks']    = self.PEAKS0NAMES[i]
-            if self.__HYPERMET:
-                result[group]['fitarea']  = self.fittedpar[n+i] * \
-                                    (1.0 + self.fittedpar[self.PARAMETERS.index('ST AreaR')])
-            else:
-                result[group]['fitarea']  = self.fittedpar[n+i]
-            result[group]['sigmaarea'] = sigmaarea
+            result[group]['fitarea']  = self.fittedpar[n+i] * tailFactors[i]
+            result[group]['sigmaarea'] = sigmaarea * tailFactors[i]
             result[group]['statistics'] = 0
+            lineTailFactors = self._getLineTailFactors(self.fittedpar, self.PEAKS0[i][:, 1])
             j = 0
             p =  PEAKSW[i][:,:]
             if self.__HYPERMET:
@@ -2402,12 +2454,8 @@ class McaTheory(object):
                 if fitarea == 0:
                     result[group][peak]['fitarea']   = 0.0
                     result[group][peak]['sigmaarea'] = 0.0
-                elif self.__HYPERMET:
-                    result[group][peak]['fitarea']   = PEAKSW[i][j,0] * (1.0 + PEAKSW[i] [j,3]) / gain
-                    result[group][peak]['sigmaarea'] = result[group][peak]['fitarea']* \
-                                                        abs(sigmaarea/fitarea)
                 else:
-                    result[group][peak]['fitarea']   = PEAKSW[i][j,0] / gain
+                    result[group][peak]['fitarea']   = PEAKSW[i][j,0] * lineTailFactors[j] / gain
                     result[group][peak]['sigmaarea'] = result[group][peak]['fitarea'] * abs(sigmaarea/fitarea)
 
                 if len(index0):

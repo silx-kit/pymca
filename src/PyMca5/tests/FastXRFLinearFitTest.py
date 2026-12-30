@@ -149,6 +149,92 @@ class testFastXRFLinearFit(unittest.TestCase):
         h5.close()
         h5 = None
 
+    def testMassFractionsIncludeAllPhotons(self):
+        """
+        The mass fractions do not depend on the fraction of the photons that is in the
+        tails, the step or the pile-up peaks
+        """
+        from PyMca5.PyMcaMath.fitting import SpecfitFuns
+        from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
+        from PyMca5.PyMcaPhysics.xrf import ConcentrationsTool
+
+        nChannels = 4096
+        photons = 1e6
+        group = "Fe K"
+
+        def configureFit(hypermetflag, pileupFraction=0):
+            configuration = XrfData.generateXRFConfig()
+            configuration["peaks"] = {"Fe": ["K"]}
+            configuration["fit"].update({"hypermetflag": hypermetflag,
+                                         "sumflag": int(pileupFraction > 0),
+                                         "escapeflag": 0,
+                                         "scatterflag": 0,
+                                         "stripflag": 0,
+                                         "continuum": 0,
+                                         "linearfitflag": 1,
+                                         "fitweight": 0,
+                                         "strategyflag": 0,
+                                         "use_limit": 1,
+                                         "xmin": 1,
+                                         "xmax": nChannels - 2})
+            configuration["peakshape"].update({"st_arearatio": 0.05,
+                                               "st_sloperatio": 0.5,
+                                               "lt_arearatio": 0.02,
+                                               "lt_sloperatio": 5.0,
+                                               "step_heightratio": 1e-4})
+            configuration["concentrations"].update({"usematrix": 0,
+                                                    "useautotime": 0,
+                                                    "usemultilayersecondary": 0})
+            single = (1 - pileupFraction) * photons
+            configuration["detector"]["sum"] = pileupFraction * photons / single ** 2
+
+            mcaFit = ClassMcaTheory.McaTheory()
+            configuration = mcaFit.configure(configuration)
+            mcaFit.setData(y=numpy.ones(nChannels))
+            mcaFit.estimate()
+            return mcaFit, configuration
+
+        def simulatePeak(mcaFit):
+            parameters = numpy.array(mcaFit.parameters)
+            parameters[mcaFit.PARAMETERS.index(group)] = 1.0
+            return mcaFit.mcatheory(parameters, numpy.arange(nChannels), summing=0)
+
+        def massFractions(hypermetflag, pileupFraction=0):
+            mcaFit, configuration = configureFit(hypermetflag, pileupFraction)
+
+            # spectrum with a known number of photons
+            y = simulatePeak(mcaFit)
+            y *= (1 - pileupFraction) * photons / y.sum()
+            zero, gain = mcaFit.parameters[:2]
+            y += configuration["detector"]["sum"] * SpecfitFuns.pileup(y, 0, zero, gain)
+            y[y < 1e-6] = 0  # the squared weights would overflow
+
+            # slow fit
+            mcaFit.setData(y=y)
+            mcaFit.estimate()
+            _, result = mcaFit.startFit(digest=1)
+            cTool = ConcentrationsTool.ConcentrationsTool()
+            cToolConfiguration = cTool.configure()
+            cToolConfiguration.update(configuration["concentrations"])
+            slow = cTool.processFitResult(config=cToolConfiguration,
+                                          fitresult={"result": result},
+                                          fluorates=mcaFit._fluoRates)
+
+            # fast fit
+            fastFit = FastXRFLinearFit.FastXRFLinearFit()
+            fast = fastFit.fitMultipleSpectra(y=numpy.stack([y, y])[numpy.newaxis],
+                                              configuration=configuration,
+                                              concentrations=True)
+            return [slow["mass fraction"][group]] + \
+                fast["massfractions"].ravel().tolist()
+
+        expected = massFractions(1)[0]
+        for hypermetflag, pileupFraction in [(1, 0), (3, 0), (5, 0), (9, 0), (1, 0.04), (15, 0.04)]:
+            with self.subTest(hypermetflag=hypermetflag, pileupFraction=pileupFraction):
+                numpy.testing.assert_allclose(massFractions(hypermetflag, pileupFraction),
+                                              expected,
+                                              rtol=2e-3)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -158,6 +244,7 @@ def getSuite(auto=True):
     else:
         # use a predefined order
         testSuite.addTest(testFastXRFLinearFit("testCommand"))
+        testSuite.addTest(testFastXRFLinearFit("testMassFractionsIncludeAllPhotons"))
     return testSuite
 
 
