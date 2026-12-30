@@ -338,6 +338,26 @@ class testGefit(unittest.TestCase):
             self.assertAlmostEqual(fittedpar[0], 2, places=2)
             self.assertAlmostEqual(sigmapar[0], 0.1)
 
+    def testGefitRejectedParameters(self):
+        """
+        The chi-square is the one of the returned parameters when the last
+        parameters that were tried are rejected
+        """
+        self.testGefitImport()
+
+        def model(param, t):
+            # the minimum at 1 is a sharp corner: the fit steps over it
+            distance = param[0] - 1
+            return numpy.ones(len(t)) * (distance if distance > 0 else -3 * distance)
+
+        x = numpy.arange(3.)
+        y = -numpy.ones(3)
+        fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                model, [1.0005], xdata=x, ydata=y,
+                                sigmadata=numpy.ones(3))
+        expected = ((y - model(fittedpar, x)) ** 2).sum() / 2
+        self.assertAlmostEqual(chisq, expected)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -360,6 +380,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitChainedParameters"))
         testSuite.addTest(testGefit("testGefitCircularParameters"))
         testSuite.addTest(testGefit("testGefitUsesAllData"))
+        testSuite.addTest(testGefit("testGefitRejectedParameters"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 

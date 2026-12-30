@@ -437,7 +437,10 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
             #yfit = model(workpar.tolist(), x)
             yfit = model(workpar,x)
             chisq = (weight * pow(y-yfit, 2)).sum()
+
             if chisq > chisq0:
+                # these parameters are rejected
+                chisq = chisq0
                 flambda = flambda * 10.0
                 if flambda > 1000:
                     flag = 1
