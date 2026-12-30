@@ -156,6 +156,30 @@ class testGefit(unittest.TestCase):
                                   [[1, -0.5, 0], [0, 0, 1]], [0, 0, 0],
                                   amplitudes=(20, -10, 100))
 
+    def testGefitPositiveParameter(self):
+        """
+        A positive parameter is zero when the solution without constraint is negative
+        """
+        self.testGefitImport()
+        positive = (self.gefit.CPOSITIVE, 0, 0)
+        free = (self.gefit.CFREE, 0, 0)
+        self._assertExactSolution(positive, free, numpy.identity(3), [0, 0, 0])
+        self._assertExactSolution(positive, free, [[0, 1, 0], [0, 0, 1]],
+                                  [0, 0, 0], amplitudes=(-20, 30, 100))
+
+    def testGefitAllParametersAtZero(self):
+        self.testGefitImport()
+        x = numpy.arange(100.)
+        fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: param[0] * numpy.ones(len(t)),
+                                [1.0],
+                                xdata=x,
+                                ydata=-numpy.ones(100),
+                                sigmadata=numpy.ones(100),
+                                constrains=[[self.gefit.CPOSITIVE], [0], [0]])
+        self.assertEqual(fittedpar, [0.0])
+        self.assertEqual(sigmapar, [0.0])
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -167,6 +191,8 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitLeastSquares"))
         testSuite.addTest(testGefit("testGefitRelatedParameters"))
         testSuite.addTest(testGefit("testGefitNegativeFactor"))
+        testSuite.addTest(testGefit("testGefitPositiveParameter"))
+        testSuite.addTest(testGefit("testGefitAllParametersAtZero"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 

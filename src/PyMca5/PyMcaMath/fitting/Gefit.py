@@ -388,23 +388,46 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
         n_free, free_index, noigno, fitparam, derivfactor  =ChisqAlphaBeta(
                                                  model,fittedpar,
                                                  x,y,weight,constrains,model_deriv=model_deriv)
+
+        # A parameter stays at its limit when the fit would move it beyond the limit.
+        # The other parameters are fitted without it.
+        fitted = []
+        for i in range(n_free):
+            low, high = getlimits(constrains, free_index[i])
+            if (fitparam[i] <= low and beta[0, i] <= 0) or \
+               (fitparam[i] >= high and beta[0, i] >= 0):
+                continue
+            fitted.append(i)
+
+        if not fitted:
+            chisq = chisq0
+            lastdeltachi = 0.0
+            if len(y) == len(selfy):
+                break
+            # the first iteration does not use all the data
+            iiter = iiter - 1
+            continue
+
+        alpha0 = alpha0[numpy.ix_(fitted, fitted)]
         nr, nc = alpha0.shape
+
         flag = 0
         lastdeltachi = chisq0
         while flag == 0:
             newpar = parameters.copy()
             alpha = alpha0 + flambda * numpy.identity(nr) * alpha0
-            deltapar = numpy.dot(beta, inv(alpha))
+            deltapar = numpy.zeros((1, n_free), numpy.float64)
+            deltapar[0, fitted] = numpy.dot(beta[0, fitted], inv(alpha))
+
             pwork = numpy.zeros(deltapar.shape, numpy.float64)
+            clipped = False
             for i in range(n_free):
-                if constrains [0] [free_index[i]] == CFREE:
-                    pwork [0] [i] = fitparam [i] + deltapar [0] [i]
-                elif constrains [0] [free_index[i]] == CPOSITIVE:
-                    #abs method
-                    pwork [0] [i] = fitparam [i] + deltapar [0] [i]
-                    #square method
-                    #pwork [0] [i] = (numpy.sqrt(fitparam [i]) + deltapar [0] [i]) * \
-                    #                (numpy.sqrt(fitparam [i]) + deltapar [0] [i])
+                if constrains [0] [free_index[i]] in (CFREE, CPOSITIVE):
+                    low, high = getlimits(constrains, free_index[i])
+                    value = fitparam [i] + deltapar [0] [i]
+                    pwork [0] [i] = min(max(value, low), high)
+                    if pwork [0] [i] not in (value, fitparam [i]):
+                        clipped = True
                 elif constrains [0] [free_index[i]] == CQUOTED:
                     pmax=max(constrains[1] [free_index[i]],
                             constrains[2] [free_index[i]])
@@ -435,18 +458,26 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                 flag = 1
                 fittedpar = newpar.copy()
                 lastdeltachi = (chisq0-chisq)/(chisq0+(chisq0==0))
-                if (lastdeltachi) < deltachi:
+
+                # the other parameters still have to adapt to the ones that were
+                # stopped at a limit
+                if (lastdeltachi < deltachi) and not clipped:
                     iiter = 0
                 chisq0 = chisq
                 flambda = flambda / 10.0
                 #print "iter = ",iter,"chisq = ", chisq
         iiter = iiter - 1
-    sigma0 = numpy.sqrt(abs(numpy.diag(inv(alpha0))))
+
+    # parameters that stay at a limit are not fitted: they have no uncertainty
+    sigma0 = numpy.zeros(n_free, numpy.float64)
+    if fitted:
+        sigma0[fitted] = numpy.sqrt(abs(numpy.diag(inv(alpha0))))
     sigmapar = getsigmaparameters(fittedpar,sigma0,constrains)
+
     if not fulloutput:
-        return fittedpar.tolist(), chisq/(len(yfit)-len(sigma0)), sigmapar.tolist()
+        return fittedpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist()
     else:
-        return fittedpar.tolist(), chisq/(len(yfit)-len(sigma0)), sigmapar.tolist(),niter,lastdeltachi
+        return fittedpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist(),niter,lastdeltachi
 
 def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,linear=None):
     if linear is None:linear=0
@@ -493,8 +524,9 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
     fitparam = numpy.array(fitparam, numpy.float64)
     alpha = numpy.zeros((n_free, n_free),numpy.float64)
     beta = numpy.zeros((1,n_free),numpy.float64)
-    delta = (fitparam + numpy.equal(fitparam,0.0)) * 0.00001
+    delta = abs(fitparam + numpy.equal(fitparam,0.0)) * 0.00001
     nr  = x.shape[0]
+
     ##############
     # Prior to each call to the function one has to re-calculate the
     # parameters
@@ -508,15 +540,22 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
     for i in range(n_free):
         if model_deriv is None:
             #pwork = parameters.copy()
-            pwork [free_index[i]] = fitparam [i] + delta [i]
+            # one-sided derivative at a limit
+            low, high = getlimits(constrains, free_index[i])
+            low = max(fitparam [i] - delta [i], low)
+            high = min(fitparam [i] + delta [i], high)
+
+            pwork [free_index[i]] = high
             newpar = getparameters(pwork.tolist(),constrains)
             newpar=numpy.take(newpar,noigno)
             f1 = model(newpar, x)
-            pwork [free_index[i]] = fitparam [i] - delta [i]
+
+            pwork [free_index[i]] = low
             newpar = getparameters(pwork.tolist(),constrains)
             newpar=numpy.take(newpar,noigno)
             f2 = model(newpar, x)
-            help0 = (f1-f2) / (2.0 * delta [i])
+
+            help0 = (f1-f2) / (high - low)
             help0 = help0 * derivfactor[i]
             pwork [free_index[i]] = fitparam [i]
             #removed I resize outside the loop:
@@ -570,6 +609,14 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
 
     return chisq, alpha, beta, \
            n_free, free_index, noigno, fitparam, derivfactor
+
+def getlimits(constrains, index):
+    """
+    Lowest and highest value of a fitted parameter
+    """
+    if constrains[0][index] == CPOSITIVE:
+        return 0.0, numpy.inf
+    return -numpy.inf, numpy.inf
 
 def getrelated(constrains, index):
     """
