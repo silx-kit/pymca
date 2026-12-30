@@ -452,7 +452,7 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                 low, high = _parameter_limits(constrains, free_index[i])
                 value = fitparam [i] + deltapar [0] [i]
                 pwork [0] [i] = min(max(value, low), high)
-                if pwork [0] [i] not in (value, fitparam [i]):
+                if pwork [0] [i] != value:
                     clipped = True
                 newpar [free_index[i]] = pwork [0] [i]
 

@@ -197,6 +197,30 @@ class testGefit(unittest.TestCase):
         self.assertAlmostEqual(fittedpar[0], y.mean())
         self.assertTrue(numpy.isnan(sigmapar[1:]).all())
 
+    def testGefitStepBeyondLimit(self):
+        """
+        The other parameters still have to adapt when a parameter starts at its limit
+        and the fit would move it beyond the limit
+        """
+        self.testGefitImport()
+        x = numpy.arange(5.)
+        peak = numpy.array([0., 0., 1., 0., 0.])
+        y = 100 - 5 * peak
+
+        # The background starts too low, so that a positive peak improves the fit
+        fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: param[0] + param[1] * peak,
+                                [90.0, 0.0],
+                                xdata=x,
+                                ydata=y,
+                                sigmadata=numpy.ones(5),
+                                constrains=[[self.gefit.CFREE, self.gefit.CPOSITIVE],
+                                            [0, 0], [0, 0]],
+                                deltachi=1.1)
+        self.assertEqual(fittedpar[1], 0)
+        self.assertAlmostEqual(fittedpar[0], y.mean(), places=3)
+        self.assertTrue(numpy.isnan(sigmapar[1]))
+
     def testGefitAllParametersAtZero(self):
         self.testGefitImport()
         x = numpy.arange(100.)
@@ -466,6 +490,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitNegativeFactor"))
         testSuite.addTest(testGefit("testGefitPositiveParameter"))
         testSuite.addTest(testGefit("testGefitPeakHeightAtZero"))
+        testSuite.addTest(testGefit("testGefitStepBeyondLimit"))
         testSuite.addTest(testGefit("testGefitAllParametersAtZero"))
         testSuite.addTest(testGefit("testGefitQuotedParameter"))
         testSuite.addTest(testGefit("testGefitLinearRelatedParameters"))
