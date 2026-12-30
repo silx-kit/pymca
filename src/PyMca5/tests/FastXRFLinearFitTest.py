@@ -162,10 +162,11 @@ class testFastXRFLinearFit(unittest.TestCase):
         photons = 1e6
         group = "Fe K"
 
-        def configureFit(hypermetflag, pileupFraction=0):
+        def configureFit(hypermetflag, pileupFraction=0, hypermetareaflag=15):
             configuration = XrfData.generateXRFConfig()
             configuration["peaks"] = {"Fe": ["K"]}
             configuration["fit"].update({"hypermetflag": hypermetflag,
+                                         "hypermetareaflag": hypermetareaflag,
                                          "sumflag": int(pileupFraction > 0),
                                          "escapeflag": 0,
                                          "scatterflag": 0,
@@ -199,8 +200,9 @@ class testFastXRFLinearFit(unittest.TestCase):
             parameters[mcaFit.PARAMETERS.index(group)] = 1.0
             return mcaFit.mcatheory(parameters, numpy.arange(nChannels), summing=0)
 
-        def massFractions(hypermetflag, pileupFraction=0):
-            mcaFit, configuration = configureFit(hypermetflag, pileupFraction)
+        def massFractions(hypermetflag, pileupFraction=0, hypermetareaflag=15):
+            mcaFit, configuration = configureFit(hypermetflag, pileupFraction,
+                                                 hypermetareaflag)
 
             # spectrum with a known number of photons
             y = simulatePeak(mcaFit)
@@ -234,6 +236,13 @@ class testFastXRFLinearFit(unittest.TestCase):
                 numpy.testing.assert_allclose(massFractions(hypermetflag, pileupFraction),
                                               expected,
                                               rtol=2e-3)
+
+        # The long tail and the step do not count for the element
+        ratio = simulatePeak(configureFit(3)[0]).sum() / \
+            simulatePeak(configureFit(15)[0]).sum()
+        numpy.testing.assert_allclose(massFractions(15, hypermetareaflag=3),
+                                      expected * ratio,
+                                      rtol=2e-3)
 
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()

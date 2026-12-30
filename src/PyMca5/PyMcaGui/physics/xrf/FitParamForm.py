@@ -739,6 +739,24 @@ class FitParamForm(qt.QWidget):
 
         tabPeakShapeLayout.addWidget(self.shCheck,6,2)
 
+        self.areaLabel = qt.QLabel(self.tabPeakShape)
+        self.areaLabel.setFont(self.fixedLabel_2.font())
+        self.areaLabel.setText(str("Count for peak area"))
+        self.areaLabel.setToolTip("The counts of the selected tails are part of the peak areas "
+                                  "and the concentrations")
+
+        tabPeakShapeLayout.addWidget(self.areaLabel,1,6)
+
+        self.shortAreaCheck = qt.QCheckBox(self.tabPeakShape)
+        self.longAreaCheck = qt.QCheckBox(self.tabPeakShape)
+        self.stepAreaCheck = qt.QCheckBox(self.tabPeakShape)
+        for row, tailCheck, areaCheck in ((2, self.shortCheck, self.shortAreaCheck),
+                                          (4, self.longCheck, self.longAreaCheck),
+                                          (6, self.stepCheck, self.stepAreaCheck)):
+            tabPeakShapeLayout.addWidget(areaCheck,row,6)
+            areaCheck.setEnabled(False)
+            tailCheck.toggled.connect(areaCheck.setEnabled)
+
         self.shValue = qt.QLineEdit(self.tabPeakShape)
 
         tabPeakShapeLayout.addWidget(self.shValue,6,3)

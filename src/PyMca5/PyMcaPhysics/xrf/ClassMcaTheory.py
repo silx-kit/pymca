@@ -2291,17 +2291,19 @@ class McaTheory(object):
         peaks without them, for lines at the given energies.
 
         The tails and the step of a line are between zero and the energy of the line.
+        The bits of hypermetareaflag select the ones to include, as in hypermetflag.
         """
         factors = numpy.ones(len(energies), numpy.float64)
         if not self.__HYPERMET:
             return factors
+        flag = self.config['fit'].get('hypermetareaflag', 15)
         values = dict(zip(self.PARAMETERS, param))
-        if values['ST AreaR']:
+        if (flag & 2) and values['ST AreaR']:
             factors += values['ST AreaR']
-        if values['LT AreaR']:
+        if (flag & 4) and values['LT AreaR']:
             factors += values['LT AreaR'] * \
                        (1.0 - numpy.exp(-energies / values['LT SlopeR']))
-        if values['STEP HeightR']:
+        if (flag & 8) and values['STEP HeightR']:
             # the height is relative to the height of the peak
             sigma = numpy.sqrt((values['Noise'] / 2.3548) ** 2 + \
                                energies * values['Fano'] * 0.00385)
