@@ -30,6 +30,7 @@ __author__ = "V. Armando Sole - ESRF"
 __contact__ = "sole@esrf.fr"
 __license__ = "MIT"
 __copyright__ = "European Synchrotron Radiation Facility, Grenoble, France"
+import itertools
 import unittest
 import os
 import numpy
@@ -284,6 +285,42 @@ class testGefit(unittest.TestCase):
             self._assertExactSolution((self.gefit.CQUOTED, 15, 100), free,
                                       numpy.identity(3), [0, 0, 0], linear=linear)
 
+    def testGefitLinearSeveralLimits(self):
+        """
+        The linear fit of overlapping peaks with positive areas gives the best of
+        all solutions with some of the areas at zero, whatever the maximum number of
+        iterations
+        """
+        self.testGefitImport()
+        x = numpy.arange(60.)
+        matrix = numpy.array([numpy.exp(-0.5 * ((x - position) / 5.) ** 2)
+                              for position in (20, 26, 32, 38)]).T
+        y = numpy.dot(matrix, [5, 5, 5, -15]) + numpy.sin(x)
+
+        candidates = []
+        for fitted in itertools.product([False, True], repeat=4):
+            fitted = numpy.array(fitted)
+            areas = numpy.zeros(4)
+            if fitted.any():
+                areas[fitted] = numpy.linalg.lstsq(matrix[:, fitted], y,
+                                                   rcond=None)[0]
+            if (areas >= 0).all():
+                chisq = ((y - numpy.dot(matrix, areas)) ** 2).sum()
+                candidates.append((chisq, areas.tolist()))
+        expected = min(candidates)[1]
+
+        constrains = [[self.gefit.CPOSITIVE] * 4, [0] * 4, [0] * 4]
+        fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: numpy.dot(matrix, param),
+                                [1.0] * 4,
+                                xdata=x,
+                                ydata=y,
+                                sigmadata=numpy.ones(60),
+                                constrains=constrains,
+                                maxiter=1,
+                                linear=1)
+        numpy.testing.assert_allclose(fittedpar, expected, atol=1e-6)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -303,6 +340,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitLinearLimits"))
         testSuite.addTest(testGefit("testGefitIgnoredParameter"))
         testSuite.addTest(testGefit("testGefitQuotedStart"))
+        testSuite.addTest(testGefit("testGefitLinearSeveralLimits"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
