@@ -211,7 +211,7 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
 
     # make a local copy of the function for an easy speed up ...
     model = model0
-    parameters = numpy.asarray(parameters0, dtype=numpy.float64)
+    parameters = startwithinlimits(parameters0, constrains)
 
     if data0 is not None:
         selfx = numpy.array([x[0] for x in data0])
@@ -342,9 +342,11 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                #I should raise an exception
                 #constrains[0][i] = 0
                 raise ValueError("Unknown constraint %s" % constrains[0][i])
+
     # make a local copy of the function for an easy speed up ...
     model = model0
-    parameters = numpy.asarray(parameters0, dtype=numpy.float64)
+    parameters = startwithinlimits(parameters0, constrains)
+
     if ONED:
         data = numpy.array(data0)
         x = data[1:2,0]
@@ -621,6 +623,19 @@ def getlimits(constrains, index):
         return min(constrains[1][index], constrains[2][index]), \
                max(constrains[1][index], constrains[2][index])
     return -numpy.inf, numpy.inf
+
+def startwithinlimits(parameters, constrains):
+    """
+    Parameters with the quoted ones that are outside their limits at the nearest limit
+    """
+
+    parameters = numpy.array(parameters, dtype=numpy.float64)
+    for i in range(len(parameters)):
+        if constrains[0][i] == CQUOTED:
+            low, high = getlimits(constrains, i)
+            parameters[i] = min(max(parameters[i], low), high)
+
+    return parameters
 
 def getrelated(constrains, index):
     """

@@ -244,6 +244,17 @@ class testGefit(unittest.TestCase):
             numpy.testing.assert_allclose(fittedpar, [3, 0, 2], atol=1e-3)
             self.assertAlmostEqual(chisq, 0)
 
+    def testGefitQuotedStart(self):
+        """
+        A quoted parameter is fitted when its start value is outside its limits
+        """
+        self.testGefitImport()
+        free = (self.gefit.CFREE, 0, 0)
+        for linear in (0, 1):
+            # the start values are 6 and 11
+            self._assertExactSolution((self.gefit.CQUOTED, 15, 100), free,
+                                      numpy.identity(3), [0, 0, 0], linear=linear)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -261,6 +272,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitLinearRelatedParameters"))
         testSuite.addTest(testGefit("testGefitLinearLimits"))
         testSuite.addTest(testGefit("testGefitIgnoredParameter"))
+        testSuite.addTest(testGefit("testGefitQuotedStart"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
