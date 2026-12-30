@@ -245,44 +245,23 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
     x=selfx
     y=selfy
     weight = selfweight
-    iiter  = maxiter
-    niter = 0
+
+    chisq0, alpha0, beta,\
+    n_free, free_index, noigno, fitparam, derivfactor  =ChisqAlphaBeta(
+                                             model,parameters,
+                                             x,y,weight,constrains,model_deriv=model_deriv)
+
+    limits = [getlimits(constrains, i) for i in free_index]
+    fittedpar, fitted, niter = solvewithinlimits(alpha0, beta[0], fitparam, limits,
+                                                 maxiter)
+
+    alpha0 = alpha0[numpy.ix_(fitted, fitted)]
 
     newpar = parameters.copy()
+    for i in range(n_free):
+        newpar[free_index[i]] = fittedpar[i]
 
-    # parameters that stay at a limit
-    limited = set()
-    while (iiter>0):
-        niter+=1
-
-        chisq0, alpha0, beta,\
-        n_free, free_index, noigno, fitparam, derivfactor  =ChisqAlphaBeta(
-                                                 model,newpar,
-                                                 x,y,weight,constrains,model_deriv=model_deriv)
-
-        # beta is calculated from the residuals of the current parameters
-        fitted = [i for i in range(n_free) if free_index[i] not in limited]
-        fittedpar = numpy.array(fitparam)
-        if fitted:
-            alpha0 = alpha0[numpy.ix_(fitted, fitted)]
-            fittedpar[fitted] += numpy.dot(beta[0, fitted], inv(alpha0))
-
-        #check respect of limits (force parameter to the limit and re-start the fit)
-        error = 0
-        for i in fitted:
-            low, high = getlimits(constrains, free_index[i])
-            if fittedpar[i] < low or fittedpar[i] > high:
-                newpar[free_index[i]] = min(max(fittedpar[i], low), high)
-                limited.add(free_index[i])
-                error = 1
-
-        if error:continue
-
-        for i in range(n_free):
-            newpar[free_index[i]] = fittedpar[i]
-
-        newpar=numpy.array(getparameters(newpar,constrains))
-        iiter=-1
+    newpar=numpy.array(getparameters(newpar,constrains))
 
     # the model does not receive the ignored parameters
     yfit = model(numpy.take(newpar,noigno),x)
@@ -623,6 +602,67 @@ def getlimits(constrains, index):
         return min(constrains[1][index], constrains[2][index]), \
                max(constrains[1][index], constrains[2][index])
     return -numpy.inf, numpy.inf
+
+def solvewithinlimits(alpha, beta, start, limits, maxiter):
+    """
+    Solution of a linear least-squares problem with limits (active set method)
+
+    alpha, beta - from ChisqAlphaBeta for the start values
+
+    start - values within the limits
+
+    limits - lowest and highest value of each parameter
+
+    Returns the solution, the indices of the parameters that are not at a limit and
+    the number of iterations
+    """
+
+    solution = numpy.array(start, dtype=numpy.float64)
+    limited = set()
+    niter = 0
+
+    while niter < maxiter:
+        niter += 1
+        fitted = [i for i in range(len(solution)) if i not in limited]
+
+        gradient = beta - numpy.dot(alpha, solution - start)
+
+        step = numpy.zeros(len(solution), numpy.float64)
+        if fitted:
+            step[fitted] = numpy.dot(gradient[fitted],
+                                     inv(alpha[numpy.ix_(fitted, fitted)]))
+
+        # stop at the first limit on the way to the solution
+        fraction = 1.0
+        reached = None
+        for i in fitted:
+            low, high = limits[i]
+            if low <= solution[i] + step[i] <= high:
+                continue
+            limit = low if step[i] < 0 else high
+            if reached is None or (limit - solution[i]) / step[i] < fraction:
+                fraction = (limit - solution[i]) / step[i]
+                reached = i, limit
+
+        solution += fraction * step
+
+        if reached is not None:
+            solution[reached[0]] = reached[1]
+            limited.add(reached[0])
+            continue
+
+        # release the parameter that improves the fit most when it leaves its limit
+        gradient = beta - numpy.dot(alpha, solution - start)
+        rounding = 1e-10 * (abs(beta) + numpy.dot(abs(alpha), abs(solution - start)))
+        inwards = {i: abs(gradient[i]) / numpy.sqrt(alpha[i, i]) for i in limited
+                   if (solution[i] == limits[i][0] and gradient[i] > rounding[i]) or
+                      (solution[i] == limits[i][1] and gradient[i] < -rounding[i])}
+
+        if not inwards:
+            break
+        limited.remove(max(inwards, key=inwards.get))
+
+    return solution, fitted, niter
 
 def startwithinlimits(parameters, constrains):
     """
