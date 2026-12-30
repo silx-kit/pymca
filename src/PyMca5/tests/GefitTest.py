@@ -321,6 +321,36 @@ class testGefit(unittest.TestCase):
                                 linear=1)
         numpy.testing.assert_allclose(fittedpar, expected, atol=1e-6)
 
+    def testGefitChainedParameters(self):
+        """
+        A parameter can be related to a later parameter that is itself related to
+        another one
+        """
+        self.testGefitImport()
+        x = numpy.arange(50.)
+        factor = self.gefit.CFACTOR
+        for linear in (0, 1):
+            # second = 2 * third, third = 3 * first
+            constrains = [[self.gefit.CFREE, factor, factor], [0, 2, 0], [0, 2, 3]]
+            fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: numpy.dot(param, [t ** 0, t, t ** 2]),
+                                [1.0, 1.0, 1.0],
+                                xdata=x,
+                                ydata=2 + 12 * x + 6 * x ** 2,
+                                sigmadata=numpy.ones(50),
+                                constrains=constrains,
+                                deltachi=1e-9,
+                                linear=linear)
+            numpy.testing.assert_allclose(fittedpar, [2, 12, 6], rtol=1e-6)
+            numpy.testing.assert_allclose(sigmapar[1:],
+                                          [6 * sigmapar[0], 3 * sigmapar[0]])
+
+    def testGefitCircularParameters(self):
+        self.testGefitImport()
+        constrains = [[self.gefit.CFACTOR] * 2, [1, 0], [2, 3]]
+        with self.assertRaises(ValueError):
+            self.gefit.getparameters([1.0, 1.0], constrains)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -341,6 +371,8 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitIgnoredParameter"))
         testSuite.addTest(testGefit("testGefitQuotedStart"))
         testSuite.addTest(testGefit("testGefitLinearSeveralLimits"))
+        testSuite.addTest(testGefit("testGefitChainedParameters"))
+        testSuite.addTest(testGefit("testGefitCircularParameters"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 

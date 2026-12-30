@@ -591,7 +591,6 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
         chisq = 0.0
     else:
         chisq = (help0 * deltay).sum()
-
     return chisq, alpha, beta, \
            n_free, free_index, noigno, fitparam, derivfactor
 
@@ -682,6 +681,24 @@ def _clip_quoted_parameters(parameters, constrains):
 
     return parameters
 
+def _sort_related_parameters(constrains):
+    """
+    Indices of the parameters with a factor, delta or sum constraint, each one after
+    the parameter to which it is related
+    """
+
+    remaining = [i for i in range(len(constrains[0]))
+                 if constrains[0][i] in (CFACTOR, CDELTA, CSUM)]
+    ordered = []
+    while remaining:
+        ready = [i for i in remaining if int(constrains[1][i]) not in remaining]
+        if not ready:
+            raise ValueError("Circular constraints between parameters %s" % remaining)
+        ordered += ready
+        remaining = [i for i in remaining if i not in ready]
+
+    return ordered
+
 def _parameter_derivatives(constrains, index):
     """
     Derivatives of the parameters with respect to a fitted parameter
@@ -691,10 +708,9 @@ def _parameter_derivatives(constrains, index):
     """
 
     related = {index: 1.0}
-    for i in range(len(constrains[0])):
+
+    for i in _sort_related_parameters(constrains):
         code = constrains[0][i]
-        if code not in (CFACTOR, CDELTA, CSUM):
-            continue
         reference = int(constrains[1][i])
         if reference in related:
             factor = {CFACTOR: constrains[2][i], CDELTA: 1.0, CSUM: -1.0}[code]
@@ -718,17 +734,19 @@ def getparameters(parameters,constrains):
             newparam.append(parameters[i])
         elif abs(constrains[0][i]) == CFIXED:
             newparam.append(parameters[i])
+        elif constrains[0][i] == CIGNORED:
+            newparam.append(0)
         else:
             newparam.append(parameters[i])
-    for i in range(len(constrains [0])):
+
+    for i in _sort_related_parameters(constrains):
         if constrains[0][i] == CFACTOR:
             newparam[i] = constrains[2][i]*newparam[int(constrains[1][i])]
         elif constrains[0][i] == CDELTA:
             newparam[i] = constrains[2][i]+newparam[int(constrains[1][i])]
-        elif constrains[0][i] == CIGNORED:
-            newparam[i] = 0
         elif constrains[0][i] == CSUM:
             newparam[i] = constrains[2][i]-newparam[int(constrains[1][i])]
+
     return newparam
 
 def getsigmaparameters(parameters,sigma0,constrains):
@@ -757,7 +775,7 @@ def getsigmaparameters(parameters,sigma0,constrains):
         elif abs(constrains[0][i]) == CFIXED:
             sigma_par[i] = parameters[i]
 
-    for i in range(len(constrains [0])):
+    for i in _sort_related_parameters(constrains):
         if constrains[0][i] == CFACTOR:
             sigma_par [i] = abs(constrains[2][i])*sigma_par[int(constrains[1][i])]
         elif constrains[0][i] == CDELTA:
