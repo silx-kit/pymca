@@ -232,11 +232,17 @@ class testFastXRFLinearFit(unittest.TestCase):
                 fast["massfractions"].ravel().tolist()
 
         expected = massFractions(1)[0]
-        for hypermetflag, pileupFraction in [(1, 0), (3, 0), (5, 0), (9, 0), (1, 0.04), (15, 0.04)]:
-            with self.subTest(hypermetflag=hypermetflag, pileupFraction=pileupFraction):
-                numpy.testing.assert_allclose(massFractions(hypermetflag, pileupFraction, 15),
+        for hypermetflag in [1, 3, 5, 9]:
+            with self.subTest(hypermetflag=hypermetflag):
+                numpy.testing.assert_allclose(massFractions(hypermetflag, 0, 15),
                                               expected,
                                               rtol=2e-3)
+
+        # The fast fit ignores pile-up
+        for hypermetflag in [1, 15]:
+            with self.subTest(hypermetflag=hypermetflag, pileupFraction=0.04):
+                slow = massFractions(hypermetflag, 0.04, 15)[0]
+                numpy.testing.assert_allclose(slow, expected, rtol=2e-3)
 
         # By default, the long tail and the step do not count for the element
         ratio = simulatePeak(configureFit(3)[0]).sum() / \

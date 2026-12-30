@@ -2325,15 +2325,6 @@ class McaTheory(object):
                               weights=peaks[:, 0])
                 for peaks in self.PEAKS0]
 
-    def _getPileup(self, param, spectrum):
-        """
-        Pile-up of a spectrum in the fitting region
-        """
-        zero, gain = param[:2]
-        firstChannel = int(numpy.ravel(self.xdata)[0])
-        return param[self.PARAMETERS.index('Sum')] * \
-               SpecfitFuns.pileup(spectrum, firstChannel, zero, gain)
-
     def _getPileupFactor(self, param, counts):
         """
         Number of photons divided by the counts of single photons

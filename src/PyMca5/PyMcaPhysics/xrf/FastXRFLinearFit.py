@@ -265,16 +265,6 @@ class FastXRFLinearFit(object):
             _logger.debug("Configuration elapsed = %f", time.time() - t0)
             t0 = time.time()
 
-            # Photons that are not in the pile-up peaks
-            # (before the fit, which can subtract the background in-place)
-            if concentrations and config['fit']['sumflag']:
-                counts = self._fitTotalCounts(data=data, mcaIndex=mcaIndex)
-                pileupFactor = self._mcaTheory._getPileupFactor(self._mcaTheory.parameters,
-                                                                counts)
-                if hasattr(liveTimeFactor, "shape"):
-                    liveTimeFactor = liveTimeFactor.reshape(imageShape)
-                liveTimeFactor = liveTimeFactor * pileupFactor
-
             # Fit all spectra
             self._fitLstSqAll(data=data, sliceChan=sliceChan, mcaIndex=mcaIndex,
                             derivatives=derivatives, fitmodel=fitmodel,
@@ -519,19 +509,6 @@ class FastXRFLinearFit(object):
             yref = data[tuple(idx)].astype(dtype)
         return yref
 
-    def _fitTotalCounts(self, data=None, mcaIndex=None):
-        """Number of counts of each spectrum
-        """
-        dtype = self._fitDtypeCalculation(data)
-        nMca = 20, 'MB'
-        datastack = McaStackView.FullView(data, mcaAxis=mcaIndex, nMca=nMca)
-        imageShape = list(data.shape)
-        imageShape.pop(mcaIndex)
-        counts = numpy.zeros(imageShape, dtype)
-        for (idx, idxShape), chunk in datastack.items(keyType='select'):
-            counts[idx] = chunk.sum(axis=1, dtype=dtype).reshape(idxShape)
-        return counts
-
     def _fitCreateModel(self, dtype=None):
         """Get linear model for fitting
         """
@@ -670,8 +647,8 @@ class FastXRFLinearFit(object):
                                      fitmodel=chunkModel)
 
             # Solve linear system of equations
-            ddict, pileup = _lstsqWithPileup(self._mcaTheory, derivatives, chunk,
-                                             **lstsq_kwargs)
+            ddict = lstsq(derivatives, chunk, digested_output=True,
+                          **lstsq_kwargs)
             lstsq_kwargs['last_svd'] = ddict.get('svd', None)
 
             # Save results
@@ -684,8 +661,6 @@ class FastXRFLinearFit(object):
                     chunkModel += numpy.dot(derivatives, ddict['parameters'])
                 else:
                     chunkModel[()] = numpy.dot(derivatives, ddict['parameters'])
-                if pileup is not None:
-                    chunkModel += pileup
 
     def _fitLstSqReduced(self, data=None, sliceChan=None, mcaIndex=None,
                          derivatives=None, results=None, uncertainties=None,
@@ -740,8 +715,8 @@ class FastXRFLinearFit(object):
                                          fitmodel=chunkModel)
 
                 # Solve linear system of equations
-                ddict, pileup = _lstsqWithPileup(self._mcaTheory, A, chunk,
-                                                 **lstsq_kwargs)
+                ddict = lstsq(A, chunk, digested_output=True,
+                              **lstsq_kwargs)
                 lstsq_kwargs['last_svd'] = ddict.get('svd', None)
 
                 # Save results
@@ -761,8 +736,6 @@ class FastXRFLinearFit(object):
                         chunkModel += numpy.dot(A, ddict['parameters'])
                     else:
                         chunkModel[()] = numpy.dot(A, ddict['parameters'])
-                    if pileup is not None:
-                        chunkModel += pileup
                 if nFreeParameters is not None:
                     nFreeParameters[idx] = nFree
 
@@ -1011,28 +984,6 @@ class FastXRFLinearFit(object):
                             (concentrationsResult[layer]['mass fraction'][group]))
                         counter += 1
         return labels, massFractions
-
-
-def _lstsqWithPileup(mcaTheory, derivatives, spectra, last_svd=None, **kwargs):
-    """
-    Linear fit of spectra (nChannels, nSpectra) without background
-
-    Pile-up is not linear in the peak areas. As in the linear fit of McaTheory,
-    it is calculated from a first fit and subtracted for a second fit.
-
-    Returns the result of lstsq and the pile-up (nChannels, nSpectra), None when
-    disabled in the configuration
-    """
-    ddict = lstsq(derivatives, spectra, digested_output=True, last_svd=last_svd, **kwargs)
-    if not mcaTheory.config['fit']['sumflag']:
-        return ddict, None
-
-    model = numpy.dot(derivatives, ddict['parameters'])
-    pileup = numpy.stack([mcaTheory._getPileup(mcaTheory.parameters, spectrum)
-                          for spectrum in model.T], axis=1)
-    ddict = lstsq(derivatives, spectra - pileup, digested_output=True,
-                  last_svd=ddict.get('svd', None), **kwargs)
-    return ddict, pileup
 
 
 def getFileListFromPattern(pattern, begin, end, increment=None):
