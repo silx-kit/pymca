@@ -149,6 +149,23 @@ class testFastXRFLinearFit(unittest.TestCase):
         h5.close()
         h5 = None
 
+    def testUncertaintyOfNegativePeaks(self):
+        # Steel.spe has no arsenic, the unconstrained fit gives a negative area
+        data, _ = XrfData.generateXRFData(nRows=2, nColumns=2)
+        configuration = XrfData.generateXRFConfig()
+        configuration["fit"]["stripalgorithm"] = 1
+        configuration["fit"]["linearfitflag"] = 1
+
+        fastFit = FastXRFLinearFit.FastXRFLinearFit()
+        result = fastFit.fitMultipleSpectra(
+            y=data[0], refit=1, configuration=configuration
+        )
+
+        index = result.labels("parameters").index("As K")
+        numpy.testing.assert_array_equal(result["parameters"][index], 0)
+        self.assertTrue(numpy.isnan(result["uncertainties"][index]).all())
+
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -158,6 +175,7 @@ def getSuite(auto=True):
     else:
         # use a predefined order
         testSuite.addTest(testFastXRFLinearFit("testCommand"))
+        testSuite.addTest(testFastXRFLinearFit("testUncertaintyOfNegativePeaks"))
     return testSuite
 
 

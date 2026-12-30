@@ -669,7 +669,8 @@ class FastXRFLinearFit(object):
                          skipNames=None, skipParams=None,
                          nFreeParameters=None, nmin=None):
         """
-        Fit reduced number of spectra (mask) with a reduced model (skipped parameters will be set to zero)
+        Fit reduced number of spectra (mask) with a reduced model (skipped parameters will be set to zero,
+        with uncertainty NaN)
         """
         npixels = int(mask.sum())
         nMca = 1, 'MB'
@@ -677,7 +678,7 @@ class FastXRFLinearFit(object):
             _logger.debug("Not worth refitting #%d pixels", npixels)
             for iFree, name in zip(skipParams, skipNames):
                 results[iFree][mask] = 0.0
-                uncertainties[iFree][mask] = 0.0
+                uncertainties[iFree][mask] = numpy.nan
                 _logger.debug("%d pixels of parameter %s set to zero",
                               npixels, name)
             if nFreeParameters is not None:
@@ -724,7 +725,7 @@ class FastXRFLinearFit(object):
                 for iFree in range(nFreeOrg):
                     if iFree in skipParams:
                         results[iFree][idx] = 0.0
-                        uncertainties[iFree][idx] = 0.0
+                        uncertainties[iFree][idx] = numpy.nan
                     else:
                         results[iFree][idx] = ddict['parameters'][iParam]\
                                                 .reshape(idxShape)
@@ -783,7 +784,7 @@ class FastXRFLinearFit(object):
                 fitmodel[:, k] = background
 
     def _fitLstSqNegative(self, data=None, freeNames=None, nFreeBkg=None,
-                          results=None, **kwargs):
+                          results=None, uncertainties=None, **kwargs):
         """Refit pixels with negative peak areas (remove the parameters from the model)
         """
         nFree = len(freeNames)
@@ -809,6 +810,7 @@ class FastXRFLinearFit(object):
             if iIter > nIter:
                 for nNeg, iFree, negMask in negList:
                     results[iFree][negMask] = 0.0
+                    uncertainties[iFree][negMask] = numpy.nan
                     _logger.warning("%d pixels of parameter %s forced to zero",
                                     nNeg, freeNames[iFree])
                 continue
@@ -841,6 +843,7 @@ class FastXRFLinearFit(object):
                                   skipParams=badParameters,
                                   skipNames=badNames,
                                   results=results,
+                                  uncertainties=uncertainties,
                                   nmin=nmin, **kwargs)
             iIter += 1
 
