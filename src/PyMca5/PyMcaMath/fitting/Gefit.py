@@ -283,7 +283,9 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
 
         newpar=numpy.array(getparameters(newpar,constrains))
         iiter=-1
-    yfit = model(newpar,x)
+
+    # the model does not receive the ignored parameters
+    yfit = model(numpy.take(newpar,noigno),x)
     chisq = (weight * pow(y-yfit , 2)).sum()
 
     # parameters that stay at a limit are not fitted: they have no uncertainty
