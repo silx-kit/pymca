@@ -351,6 +351,24 @@ class testGefit(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.gefit.getparameters([1.0, 1.0], constrains)
 
+    def testGefitUsesAllData(self):
+        """
+        The fit does not stop after an iteration that uses half of the data
+        """
+        self.testGefitImport()
+        x = numpy.arange(100.)
+        for maxiter in (1, 100):
+            # the start value is the solution for the even data points
+            fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: param[0] * numpy.ones(len(t)),
+                                [1.0],
+                                xdata=x,
+                                ydata=numpy.where(x % 2, 3.0, 1.0),
+                                sigmadata=numpy.ones(100),
+                                maxiter=maxiter)
+            self.assertAlmostEqual(fittedpar[0], 2, places=2)
+            self.assertAlmostEqual(sigmapar[0], 0.1)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -373,6 +391,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitLinearSeveralLimits"))
         testSuite.addTest(testGefit("testGefitChainedParameters"))
         testSuite.addTest(testGefit("testGefitCircularParameters"))
+        testSuite.addTest(testGefit("testGefitUsesAllData"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 

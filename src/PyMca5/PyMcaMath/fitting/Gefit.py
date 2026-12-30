@@ -372,9 +372,13 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                 selfweight = 1.0 / (abs(selfy) + numpy.equal(abs(selfy),0))
     n_param = len(parameters)
     index = numpy.arange(0,nr0,2)
+
     while (iiter > 0):
         niter = niter + 1
-        if (niter < 2) and (n_param*3 < nr0):
+
+        # half of the data in the first iteration, which is never the last one
+        half = (niter < 2) and (maxiter > 1) and (n_param*3 < nr0)
+        if half:
                 x=numpy.take(selfx,index)
                 y=numpy.take(selfy,index)
                 weight=numpy.take(selfweight,index)
@@ -404,9 +408,9 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
         if not fitted:
             chisq = chisq0
             lastdeltachi = 0.0
-            if len(y) == len(selfy):
+            if not half:
                 break
-            # the first iteration does not use all the data
+
             iiter = iiter - 1
             continue
 
@@ -440,7 +444,10 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                 flambda = flambda * 10.0
                 if flambda > 1000:
                     flag = 1
-                    iiter = 0
+                    if half:
+                        flambda = 0.001
+                    else:
+                        iiter = 0
             else:
                 flag = 1
                 fittedpar = newpar.copy()
@@ -448,7 +455,7 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
 
                 # the other parameters still have to adapt to the ones that were
                 # stopped at a limit
-                if (lastdeltachi < deltachi) and not clipped:
+                if (lastdeltachi < deltachi) and not clipped and not half:
                     iiter = 0
                 chisq0 = chisq
                 flambda = flambda / 10.0
