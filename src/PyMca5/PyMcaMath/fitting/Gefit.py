@@ -522,7 +522,12 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
             #removed I resize outside the loop:
             #help0 = numpy.resize(help0,(1,nr))
         else:
-            help0=model_deriv(pwork,free_index[i],x)
+            # the parameters related to the fitted one contribute to the derivative
+            work = numpy.array(getparameters(pwork.tolist(),constrains))
+
+            help0 = 0.0
+            for index, factor in getrelated(constrains, free_index[i]):
+                help0 = help0 + factor * model_deriv(work,index,x)
             help0 = help0 * derivfactor[i]
 
         if i == 0 :
@@ -562,8 +567,28 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
         chisq = 0.0
     else:
         chisq = (help0 * deltay).sum()
+
     return chisq, alpha, beta, \
            n_free, free_index, noigno, fitparam, derivfactor
+
+def getrelated(constrains, index):
+    """
+    Indices of a fitted parameter and of the parameters that are related to it by a
+    factor, delta or sum constraint. Each index comes with the derivative of that
+    parameter with respect to the fitted one.
+    """
+
+    related = {index: 1.0}
+    for i in range(len(constrains[0])):
+        code = constrains[0][i]
+        if code not in (CFACTOR, CDELTA, CSUM):
+            continue
+        reference = int(constrains[1][i])
+        if reference in related:
+            factor = {CFACTOR: constrains[2][i], CDELTA: 1.0, CSUM: -1.0}[code]
+            related[i] = factor * related[reference]
+
+    return list(related.items())
 
 def getparameters(parameters,constrains):
     # 0 = Free       1 = Positive     2 = Quoted
