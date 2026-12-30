@@ -253,6 +253,26 @@ class testGefit(unittest.TestCase):
         self._assertExactSolution(positive, free, others, [0, 0, 0],
                                   amplitudes=(-20, 30, 100), linear=1)
 
+    def testGefitIgnoredParameter(self):
+        """
+        The model does not receive the parameters that are ignored
+        """
+        self.testGefitImport()
+        x = numpy.arange(100.)
+        codes = [self.gefit.CFREE, self.gefit.CIGNORED, self.gefit.CFREE]
+        for linear in (0, 1):
+            fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: param[0] + param[1] * t,
+                                [1.0, 5.0, 1.0],
+                                xdata=x,
+                                ydata=3 + 2 * x,
+                                sigmadata=numpy.ones(100),
+                                constrains=[codes, [0, 0, 0], [0, 0, 0]],
+                                deltachi=1e-9,
+                                linear=linear)
+            numpy.testing.assert_allclose(fittedpar, [3, 0, 2], atol=1e-3)
+            self.assertAlmostEqual(chisq, 0)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -270,6 +290,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitQuotedParameter"))
         testSuite.addTest(testGefit("testGefitLinearRelatedParameters"))
         testSuite.addTest(testGefit("testGefitLinearLimits"))
+        testSuite.addTest(testGefit("testGefitIgnoredParameter"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
