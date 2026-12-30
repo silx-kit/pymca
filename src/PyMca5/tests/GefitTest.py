@@ -432,6 +432,27 @@ class testGefit(unittest.TestCase):
                                 constrains=constrains)
         numpy.testing.assert_allclose(fittedpar, [0, 0, 3, 10])
 
+    def testGefitLinearNoInfluence(self):
+        """
+        The linear fit keeps the start value of a parameter without influence on the
+        model. Its uncertainty is not defined.
+        """
+        self.testGefitImport()
+        x = numpy.arange(20.)
+        for code in (self.gefit.CFREE, self.gefit.CPOSITIVE):
+            constrains = [[code, self.gefit.CFREE], [0, 0], [0, 0]]
+            fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                    lambda param, t: 0 * param[0] + param[1] * t,
+                                    [7.0, 1.0],
+                                    xdata=x,
+                                    ydata=3 * x,
+                                    sigmadata=numpy.ones(20),
+                                    constrains=constrains,
+                                    linear=1)
+            numpy.testing.assert_allclose(fittedpar, [7, 3])
+            self.assertTrue(numpy.isnan(sigmapar[0]))
+            self.assertTrue(sigmapar[1] > 0)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -458,6 +479,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitRejectedParameters"))
         testSuite.addTest(testGefit("testGefitFixedParameterUncertainty"))
         testSuite.addTest(testGefit("testGefitStartValues"))
+        testSuite.addTest(testGefit("testGefitLinearNoInfluence"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 

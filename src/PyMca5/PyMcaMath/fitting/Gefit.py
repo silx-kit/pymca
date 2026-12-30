@@ -661,7 +661,8 @@ def _solve_linear_with_limits(alpha, beta, start, limits):
     """
 
     solution = numpy.array(start, dtype=numpy.float64)
-    limited = set()
+    # parameters without influence on the model cannot be fitted
+    limited = {i for i in range(len(solution)) if alpha[i, i] == 0}
     niter = 0
 
     # each iteration changes the set of parameters at a limit: rounding errors could
