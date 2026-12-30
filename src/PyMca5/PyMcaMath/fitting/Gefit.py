@@ -112,9 +112,11 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
     if constrains is None:
         constrains = []
     parameters = numpy.asarray(parameters0, dtype=numpy.float64)
+
     if linear is None:linear=0
     if deltachi is None:
         deltachi = 0.01
+
     if ONED:
       data0 = numpy.array(data)
       x = data0[0:2,0]
@@ -125,6 +127,7 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
             x=numpy.array([y[0] for y in data])
         else:
             x=xdata
+
     if linear:
            return LinearLeastSquaresFit(model,parameters,
                                         data,maxiter,
@@ -137,7 +140,9 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
     elif len(constrains) == 0:
         try:
             model(parameters,x)
+
             constrains = [[],[],[]]
+
             for i in range(len(parameters0)):
                 constrains[0].append(0)
                 constrains[1].append(0)
@@ -184,6 +189,7 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
             constrains[0].append(constrains0[0][i])
             constrains[1].append(constrains0[1][i])
             constrains[2].append(constrains0[2][i])
+
     for i in range(len(parameters0)):
         if type(constrains[0][i]) == type('string'):
             #get the number
@@ -223,7 +229,9 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
     else:
         selfx = xdata
         selfy = ydata
+
     selfweight = numpy.ones(selfy.shape,numpy.float64)
+
     # nr0 = len(selfy)
     if data0 is not None:
         nc =  len(data0[0])
@@ -232,6 +240,7 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
             nc = 2
         else:
             nc = 3
+
     if weightflag == 1:
         if nc == 3:
             #dummy = abs(data[0:nr0:inc,2])
@@ -293,10 +302,12 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
     # 3 = Fixed      4 = Factor       5 = Delta
     # 6 = Sum        7 = ignored
     constrains=[[],[],[]]
+
     for i in range(len(parameters0)):
         constrains[0].append(constrains0[0][i])
         constrains[1].append(constrains0[1][i])
         constrains[2].append(constrains0[2][i])
+
     for i in range(len(parameters0)):
         if type(constrains[0][i]) == type('string'):
             #get the number
@@ -333,10 +344,12 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
     if ONED:
         data = numpy.array(data0)
         x = data[1:2,0]
+
     fittedpar = parameters.copy()
     flambda = 0.001
     iiter = maxiter
     niter = 0
+
     if ONED:
         selfx = data [:,0]
         selfy = data [:,1]
@@ -347,11 +360,14 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
         else:
             selfx = xdata
             selfy = ydata
+
     selfweight = numpy.ones(selfy.shape,numpy.float64)
+
     if ONED:
         nr0, nc = data.shape
     else:
         nr0 = len(selfy)
+
         if data0 is not None:
             nc =  len(data0[0])
         else:
@@ -374,6 +390,7 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                 selfweight = selfweight * selfweight
             else:
                 selfweight = 1.0 / (abs(selfy) + numpy.equal(abs(selfy),0))
+
     n_param = len(parameters)
     index = numpy.arange(0,nr0,2)
 
@@ -520,6 +537,7 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
                 print("Initial value = %f" % parameters[i])
                 print("Limits are %f and %f" % (pmin, pmax))
                 print("Parameter will be kept at its starting value")
+
     fitparam = numpy.array(fitparam, numpy.float64)
     alpha = numpy.zeros((n_free, n_free),numpy.float64)
     beta = numpy.zeros((1,n_free),numpy.float64)
@@ -534,8 +552,10 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
         pwork [free_index[i]] = fitparam [i]
     newpar = getparameters(pwork.tolist(),constrains)
     newpar = numpy.take(newpar,noigno)
+
     if n_free == 0:
         raise ValueError("No free parameters to fit")
+
     for i in range(n_free):
         if model_deriv is None:
             #pwork = parameters.copy()
@@ -572,8 +592,10 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
             deriv = help0
         else:
             deriv = numpy.concatenate((deriv,help0), 0)
+
     #line added to resize outside the loop
     deriv=numpy.resize(deriv,(n_free,nr))
+
     if linear:
         pseudobetahelp = weight * y
     else:
@@ -582,8 +604,10 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
         yfit = model(newpar, x)
         deltay = y - yfit
         help0 = weight * deltay
+
     for i in range(n_free):
         derivi = numpy.resize(deriv [i,:], (1,nr))
+
         if linear:
             if i==0:
                 beta = numpy.resize(numpy.sum((pseudobetahelp * derivi),1),(1,1))
@@ -595,16 +619,19 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
                 beta = help1
             else:
                 beta = numpy.concatenate((beta, help1), 1)
+
         help1 = numpy.inner(deriv,weight*derivi)
         if i == 0:
             alpha = help1
         else:
             alpha = numpy.concatenate((alpha, help1),1)
+
     if linear:
         #not used
         chisq = 0.0
     else:
         chisq = (help0 * deltay).sum()
+
     return chisq, alpha, beta, \
            n_free, free_index, noigno, fitparam, derivfactor
 
@@ -736,6 +763,7 @@ def getparameters(parameters,constrains):
     # 0 = Free       1 = Positive     2 = Quoted
     # 3 = Fixed      4 = Factor       5 = Delta
     newparam=[]
+
     #first I make the free parameters
     #because the quoted ones put troubles
     for i in range(len(constrains [0])):
@@ -768,6 +796,7 @@ def getsigmaparameters(parameters,sigma0,constrains):
     # 3 = Fixed      4 = Factor       5 = Delta
     n_free = 0
     sigma_par = numpy.zeros(parameters.shape,numpy.float64)
+
     for i in range(len(constrains [0])):
         if constrains[0][i] == CFREE:
             sigma_par [i] = sigma0[n_free]
@@ -794,6 +823,7 @@ def getsigmaparameters(parameters,sigma0,constrains):
             sigma_par [i] = sigma_par[int(constrains[1][i])]
         elif constrains[0][i] == CSUM:
             sigma_par [i] = sigma_par[int(constrains[1][i])]
+
     return sigma_par
 
 def fitpar2par(fitpar,constrains,free_index):
@@ -809,6 +839,7 @@ def fitpar2par(fitpar,constrains,free_index):
             A = 0.5 * (pmax + pmin)
             B = 0.5 * (pmax - pmin)
             newparam.append(A + B * numpy.sin(fitpar[i]))
+
     return newparam
 
 def gauss(param0,t0):
