@@ -242,7 +242,6 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
 
     #linear fit, use at own risk since there is no check for the
     #function being linear on its parameters.
-    #Only the fixed constrains are handled properly
     x=selfx
     y=selfy
     weight = selfweight
@@ -254,12 +253,13 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
         chisq0, alpha0, beta,\
         n_free, free_index, noigno, fitparam, derivfactor  =ChisqAlphaBeta(
                                                  model,newpar,
-                                                 x,y,weight,constrains,model_deriv=model_deriv,
-                                                 linear=1)
-        nr, nc = alpha0.shape
-        fittedpar = numpy.dot(beta, inv(alpha0))
+                                                 x,y,weight,constrains,model_deriv=model_deriv)
+
+        # beta is calculated from the residuals of the current parameters
+        fittedpar = fitparam + numpy.dot(beta, inv(alpha0))
         #check respect of constraints (only positive is handled -force parameter to 0 and fix it-)
         error = 0
+
         for i in range(n_free):
             if constrains [0] [free_index[i]] == CPOSITIVE:
                 if fittedpar[0,i] < 0:
