@@ -199,15 +199,17 @@ class testGefit(unittest.TestCase):
     def testGefitAllParametersAtZero(self):
         self.testGefitImport()
         x = numpy.arange(100.)
-        fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+        for linear in (0, 1):
+            fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
                                 lambda param, t: param[0] * numpy.ones(len(t)),
                                 [1.0],
                                 xdata=x,
                                 ydata=-numpy.ones(100),
                                 sigmadata=numpy.ones(100),
-                                constrains=[[self.gefit.CPOSITIVE], [0], [0]])
-        self.assertEqual(fittedpar, [0.0])
-        self.assertTrue(numpy.isnan(sigmapar[0]))
+                                constrains=[[self.gefit.CPOSITIVE], [0], [0]],
+                                linear=linear)
+            self.assertEqual(fittedpar, [0.0])
+            self.assertTrue(numpy.isnan(sigmapar[0]))
 
     def testGefitQuotedParameter(self):
         """
@@ -237,6 +239,20 @@ class testGefit(unittest.TestCase):
         self._assertExactSolution(free, (self.gefit.CSUM, 0, 60),
                                   [[1, -1, 0], [0, 0, 1]], [0, 60, 0], linear=1)
 
+    def testGefitLinearLimits(self):
+        self.testGefitImport()
+        free = (self.gefit.CFREE, 0, 0)
+        positive = (self.gefit.CPOSITIVE, 0, 0)
+        quoted = (self.gefit.CQUOTED, 5, 12)
+        others = [[0, 1, 0], [0, 0, 1]]
+        self._assertExactSolution((self.gefit.CQUOTED, 5, 100), free,
+                                  numpy.identity(3), [0, 0, 0], linear=1)
+        self._assertExactSolution(quoted, free, others, [12, 0, 0], linear=1)
+        self._assertExactSolution(quoted, free, others, [5, 0, 0],
+                                  amplitudes=(-20, 30, 100), linear=1)
+        self._assertExactSolution(positive, free, others, [0, 0, 0],
+                                  amplitudes=(-20, 30, 100), linear=1)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -253,6 +269,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitAllParametersAtZero"))
         testSuite.addTest(testGefit("testGefitQuotedParameter"))
         testSuite.addTest(testGefit("testGefitLinearRelatedParameters"))
+        testSuite.addTest(testGefit("testGefitLinearLimits"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 

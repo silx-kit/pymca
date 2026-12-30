@@ -208,11 +208,11 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
                #I should raise an exception
                 #constrains[0][i] = 0
                 raise ValueError("Unknown constraint %s" % constrains[0][i])
-        if (constrains[0][i] == CQUOTED):
-            raise ValueError("Linear fit cannot handle quoted constraint")
+
     # make a local copy of the function for an easy speed up ...
     model = model0
     parameters = numpy.asarray(parameters0, dtype=numpy.float64)
+
     if data0 is not None:
         selfx = numpy.array([x[0] for x in data0])
         selfy = numpy.array([x[1] for x in data0])
@@ -247,40 +247,56 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
     weight = selfweight
     iiter  = maxiter
     niter = 0
+
     newpar = parameters.copy()
+
+    # parameters that stay at a limit
+    limited = set()
     while (iiter>0):
         niter+=1
+
         chisq0, alpha0, beta,\
         n_free, free_index, noigno, fitparam, derivfactor  =ChisqAlphaBeta(
                                                  model,newpar,
                                                  x,y,weight,constrains,model_deriv=model_deriv)
 
         # beta is calculated from the residuals of the current parameters
-        fittedpar = fitparam + numpy.dot(beta, inv(alpha0))
-        #check respect of constraints (only positive is handled -force parameter to 0 and fix it-)
+        fitted = [i for i in range(n_free) if free_index[i] not in limited]
+        fittedpar = numpy.array(fitparam)
+        if fitted:
+            alpha0 = alpha0[numpy.ix_(fitted, fitted)]
+            fittedpar[fitted] += numpy.dot(beta[0, fitted], inv(alpha0))
+
+        #check respect of limits (force parameter to the limit and re-start the fit)
         error = 0
+        for i in fitted:
+            low, high = _parameter_limits(constrains, free_index[i])
+            if fittedpar[i] < low or fittedpar[i] > high:
+                newpar[free_index[i]] = min(max(fittedpar[i], low), high)
+                limited.add(free_index[i])
+                error = 1
+
+        if error:continue
 
         for i in range(n_free):
-            if constrains [0] [free_index[i]] == CPOSITIVE:
-                if fittedpar[0,i] < 0:
-                    #fix parameter to 0.0 and re-start the fit
-                    newpar[free_index[i]] = 0.0
-                    constrains[0][free_index[i]] = CFIXED
-                    error = 1
-        if error:continue
-        for i in range(n_free):
-            newpar[free_index[i]] = fittedpar[0,i]
+            newpar[free_index[i]] = fittedpar[i]
+
         newpar=numpy.array(getparameters(newpar,constrains))
         iiter=-1
     yfit = model(newpar,x)
     chisq = (weight * pow(y-yfit , 2)).sum()
-    sigma0 = numpy.sqrt(abs(numpy.diag(inv(alpha0))))
+
+    # parameters that stay at a limit are not fitted: their uncertainty is not defined
+    sigma0 = numpy.full(n_free, numpy.nan)
+    if fitted:
+        sigma0[fitted] = numpy.sqrt(abs(numpy.diag(inv(alpha0))))
     sigmapar = getsigmaparameters(newpar,sigma0,constrains)
     lastdeltachi = chisq
+
     if not fulloutput:
-        return newpar.tolist(), chisq/(len(y)-len(sigma0)), sigmapar.tolist()
+        return newpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist()
     else:
-        return newpar.tolist(), chisq/(len(y)-len(sigma0)), sigmapar.tolist(),niter,lastdeltachi
+        return newpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist(),niter,lastdeltachi
 
 def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                 constrains0,weightflag,model_deriv=None,deltachi=0.01,fulloutput=0,
