@@ -163,7 +163,7 @@ class testFastXRFLinearFit(unittest.TestCase):
         # The peak area of As is negative
         del configuration["peaks"]["As"]
 
-        for weight in (0,):
+        for weight in (0, 2):
             configuration["fit"]["fitweight"] = int(weight > 0)
 
             fastFit = FastXRFLinearFit.FastXRFLinearFit()

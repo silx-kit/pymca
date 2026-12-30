@@ -154,7 +154,8 @@ class FastXRFLinearFit(object):
 
             # Least-squares parameters
             if weightPolicy == 2:
-                # Individual spectrum weights (assumed Poisson)
+                # Individual spectrum weights (assumed Poisson),
+                # calculated for each chunk
                 SVD = False
                 sigma_b = None
             elif weightPolicy == 1:
@@ -621,7 +622,6 @@ class FastXRFLinearFit(object):
         Fit all spectra
         """
         nChan, nFree = derivatives.shape
-        bkgsub = bool(config['fit']['stripflag'])
 
         nMca = 1, 'MB'
         _logger.debug('Fit spectra in chunks of {}'.format(nMca))
@@ -640,15 +640,11 @@ class FastXRFLinearFit(object):
                 chunkModel = chunkModel.T
             chunk = chunk.T
 
-            # Subtract background
-            if bkgsub:
-                self._fitBkgSubtract(chunk, config=config,
-                                     anchorslist=anchorslist,
-                                     fitmodel=chunkModel)
-
-            # Solve linear system of equations
-            ddict = lstsq(derivatives, chunk, digested_output=True,
-                          **lstsq_kwargs)
+            ddict = self._fitLstSqChunk(chunk, derivatives,
+                                        chunkModel=chunkModel,
+                                        config=config,
+                                        anchorslist=anchorslist,
+                                        lstsq_kwargs=lstsq_kwargs)
             lstsq_kwargs['last_svd'] = ddict.get('svd', None)
 
             # Save results
@@ -656,11 +652,37 @@ class FastXRFLinearFit(object):
             idxShape = (nFree,) + idxShape
             results[idx] = ddict['parameters'].reshape(idxShape)
             uncertainties[idx] = ddict['uncertainties'].reshape(idxShape)
-            if chunkModel is not None:
-                if bkgsub:
-                    chunkModel += numpy.dot(derivatives, ddict['parameters'])
-                else:
-                    chunkModel[()] = numpy.dot(derivatives, ddict['parameters'])
+
+    def _fitLstSqChunk(self, chunk, derivatives, chunkModel=None, config=None,
+                       anchorslist=None, lstsq_kwargs=None):
+        """
+        Fit the spectra of one chunk. The background is subtracted from the chunk.
+        """
+        if lstsq_kwargs['weight'] and lstsq_kwargs['sigma_b'] is None:
+            # The uncertainties are those of the measured counts, so they are
+            # calculated before the background subtraction. They differ for each
+            # chunk, so the decomposition of the previous chunk cannot be used.
+            lstsq_kwargs = dict(lstsq_kwargs,
+                                sigma_b=numpy.sqrt(numpy.abs(chunk)),
+                                last_svd=None)
+
+        bkgsub = bool(config['fit']['stripflag'])
+        if bkgsub:
+            self._fitBkgSubtract(chunk, config=config,
+                                 anchorslist=anchorslist,
+                                 fitmodel=chunkModel)
+
+        # Solve linear system of equations
+        ddict = lstsq(derivatives, chunk, digested_output=True,
+                      **lstsq_kwargs)
+
+        if chunkModel is not None:
+            model = numpy.dot(derivatives, ddict['parameters'])
+            if bkgsub:
+                chunkModel += model
+            else:
+                chunkModel[()] = model
+        return ddict
 
     def _fitLstSqReduced(self, data=None, sliceChan=None, mcaIndex=None,
                          derivatives=None, results=None, uncertainties=None,
@@ -691,7 +713,6 @@ class FastXRFLinearFit(object):
             lstsq_kwargs['last_svd'] = None
 
             # Fit all selected spectra in one chunk
-            bkgsub = bool(config['fit']['stripflag'])
             chunkItems = self._dataChunkIter(McaStackView.MaskedView,
                                              data=data,
                                              fitmodel=fitmodel,
@@ -708,15 +729,11 @@ class FastXRFLinearFit(object):
                     chunkModel = chunkModel.T
                 chunk = chunk.T
 
-                # Subtract background
-                if bkgsub:
-                    self._fitBkgSubtract(chunk, config=config,
-                                         anchorslist=anchorslist,
-                                         fitmodel=chunkModel)
-
-                # Solve linear system of equations
-                ddict = lstsq(A, chunk, digested_output=True,
-                              **lstsq_kwargs)
+                ddict = self._fitLstSqChunk(chunk, A,
+                                            chunkModel=chunkModel,
+                                            config=config,
+                                            anchorslist=anchorslist,
+                                            lstsq_kwargs=lstsq_kwargs)
                 lstsq_kwargs['last_svd'] = ddict.get('svd', None)
 
                 # Save results
@@ -731,11 +748,6 @@ class FastXRFLinearFit(object):
                         uncertainties[iFree][idx] = ddict['uncertainties'][iParam]\
                                                 .reshape(idxShape)
                         iParam += 1
-                if chunkModel is not None:
-                    if bkgsub:
-                        chunkModel += numpy.dot(A, ddict['parameters'])
-                    else:
-                        chunkModel[()] = numpy.dot(A, ddict['parameters'])
                 if nFreeParameters is not None:
                     nFreeParameters[idx] = nFree
 
