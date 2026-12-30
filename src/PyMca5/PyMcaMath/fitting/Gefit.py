@@ -221,7 +221,7 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
 
     # make a local copy of the function for an easy speed up ...
     model = model0
-    parameters = _clip_quoted_parameters(parameters0, constrains)
+    parameters = _start_parameters(parameters0, constrains)
 
     if data0 is not None:
         selfx = numpy.array([x[0] for x in data0])
@@ -339,7 +339,7 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
 
     # make a local copy of the function for an easy speed up ...
     model = model0
-    parameters = _clip_quoted_parameters(parameters0, constrains)
+    parameters = _start_parameters(parameters0, constrains)
 
     if ONED:
         data = numpy.array(data0)
@@ -709,18 +709,19 @@ def _solve_linear_with_limits(alpha, beta, start, limits):
 
     return solution, fitted, niter
 
-def _clip_quoted_parameters(parameters, constrains):
+def _start_parameters(parameters, constrains):
     """
-    Parameters with the quoted ones that are outside their limits at the nearest limit
+    Start values that fulfil the constraints. A positive or quoted parameter outside its
+    limits starts at the nearest limit.
     """
 
     parameters = numpy.array(parameters, dtype=numpy.float64)
     for i in range(len(parameters)):
-        if constrains[0][i] == CQUOTED:
+        if constrains[0][i] in (CPOSITIVE, CQUOTED):
             low, high = _parameter_limits(constrains, i)
             parameters[i] = min(max(parameters[i], low), high)
 
-    return parameters
+    return numpy.array(getparameters(parameters, constrains))
 
 def _sort_related_parameters(constrains):
     """

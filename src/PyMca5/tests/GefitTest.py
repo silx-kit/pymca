@@ -413,6 +413,25 @@ class testGefit(unittest.TestCase):
                 numpy.testing.assert_allclose(fittedpar, [2, 3, 6], atol=1e-3)
                 numpy.testing.assert_allclose(sigmapar, [1 / numpy.sqrt(50), 0, 0])
 
+    def testGefitStartValues(self):
+        """
+        The returned parameters fulfil the constraints, also when the start values do not
+        fulfil them and the fit does not change them
+        """
+        self.testGefitImport()
+        constrains = [[self.gefit.CPOSITIVE, self.gefit.CFACTOR,
+                       self.gefit.CDELTA, self.gefit.CSUM],
+                      [0, 0, 0, 0],
+                      [0, 2, 3, 10]]
+        fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: numpy.zeros(len(t)),
+                                [-7.0, 1.0, 1.0, 1.0],
+                                xdata=numpy.arange(20.),
+                                ydata=numpy.ones(20),
+                                sigmadata=numpy.ones(20),
+                                constrains=constrains)
+        numpy.testing.assert_allclose(fittedpar, [0, 0, 3, 10])
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -438,6 +457,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitUsesAllData"))
         testSuite.addTest(testGefit("testGefitRejectedParameters"))
         testSuite.addTest(testGefit("testGefitFixedParameterUncertainty"))
+        testSuite.addTest(testGefit("testGefitStartValues"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
