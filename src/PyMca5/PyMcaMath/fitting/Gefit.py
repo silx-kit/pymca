@@ -47,7 +47,7 @@ ONED = 0
 
 def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None,
                         weightflag = 0,model_deriv=None,deltachi=None,fulloutput=0,
-                        xdata=None,ydata=None,sigmadata=None,linear=None):
+                        xdata=None,ydata=None,sigmadata=None,linear=None,jacobian=False):
     """
     Typical use:
 
@@ -100,6 +100,8 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
 
         maxiter - Maximum number of iterations (default is 100)
 
+        jacobian - if True, the Jacobian is added to the end of the output (default is False)
+
     Output:
 
         fitted_parameters, reduced_chi_square, uncertainties
@@ -107,6 +109,13 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
         The uncertainty is 0 for fixed parameters, because their value is given. It is NaN when it is
         not defined: for ignored parameters, for parameters that end at a limit and for parameters
         without influence on the model, like the position of a peak with a height of 0.
+
+        The Jacobian is an array of shape (n_points, n_fitted) with the derivatives of the model
+        with respect to the fitted parameters, at the returned parameter values. The fitted
+        parameters are the free, positive and quoted ones (unless the limits are equal), in the
+        order of the parameters. A derivative includes the effect of the parameters related to
+        the fitted one. A parameter that ends at a limit also has a column, although its
+        uncertainty is NaN.
 
     """
     if constrains is None:
@@ -136,7 +145,8 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
                                         fulloutput=fulloutput,
                                         xdata=xdata,
                                         ydata=ydata,
-                                        sigmadata=sigmadata)
+                                        sigmadata=sigmadata,
+                                        jacobian=jacobian)
     elif len(constrains) == 0:
         try:
             model(parameters,x)
@@ -155,7 +165,8 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
                                     fulloutput=fulloutput,
                                     xdata=xdata,
                                     ydata=ydata,
-                                    sigmadata=sigmadata)
+                                    sigmadata=sigmadata,
+                                    jacobian=jacobian)
         except TypeError:
             print("You should reconsider how to write your function")
             raise TypeError("You should reconsider how to write your function")
@@ -167,13 +178,15 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
                                 fulloutput=fulloutput,
                                 xdata=xdata,
                                 ydata=ydata,
-                                sigmadata=sigmadata)
+                                sigmadata=sigmadata,
+                                jacobian=jacobian)
 
 def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
                                 constrains0,weightflag,model_deriv=None,deltachi=0.01,fulloutput=0,
                                     xdata=None,
                                     ydata=None,
-                                    sigmadata=None):
+                                    sigmadata=None,
+                                    jacobian=False):
     #get the codes:
     # 0 = Free       1 = Positive     2 = Quoted
     # 3 = Fixed      4 = Factor       5 = Delta
@@ -260,7 +273,7 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
     weight = selfweight
 
     chisq0, alpha0, beta,\
-    n_free, free_index, noigno, fitparam, derivfactor  =ChisqAlphaBeta(
+    n_free, free_index, noigno, fitparam, derivfactor, deriv = _chisq_alpha_beta(
                                              model,parameters,
                                              x,y,weight,constrains,model_deriv=model_deriv)
 
@@ -287,16 +300,21 @@ def LinearLeastSquaresFit(model0,parameters0,data0,maxiter,
     sigmapar = getsigmaparameters(newpar,sigma0,constrains)
     lastdeltachi = chisq
 
-    if not fulloutput:
-        return newpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist()
-    else:
-        return newpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist(),niter,lastdeltachi
+    output = newpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist()
+    if fulloutput:
+        output += niter, lastdeltachi
+    if jacobian:
+        # the derivatives of a linear model do not depend on the parameters
+        output += deriv.T,
+
+    return output
 
 def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                 constrains0,weightflag,model_deriv=None,deltachi=0.01,fulloutput=0,
                                     xdata=None,
                                     ydata=None,
-                                    sigmadata=None):
+                                    sigmadata=None,
+                                    jacobian=False):
     #get the codes:
     # 0 = Free       1 = Positive     2 = Quoted
     # 3 = Fixed      4 = Factor       5 = Delta
@@ -409,9 +427,11 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
                 weight = selfweight
 
         chisq0, alpha0, beta,\
-        n_free, free_index, noigno, fitparam, derivfactor  =ChisqAlphaBeta(
+        n_free, free_index, noigno, fitparam, derivfactor, deriv = _chisq_alpha_beta(
                                                  model,fittedpar,
                                                  x,y,weight,constrains,model_deriv=model_deriv)
+        if half:
+            deriv = None
 
         # A parameter stays at its limit when the fit would move it beyond the limit.
         # The other parameters are fitted without it.
@@ -475,6 +495,8 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
             else:
                 flag = 1
                 fittedpar = newpar.copy()
+                # the derivatives belong to the previous parameters
+                deriv = None
                 lastdeltachi = (chisq0-chisq)/(chisq0+(chisq0==0))
 
                 # the other parameters still have to adapt to the ones that were
@@ -492,12 +514,26 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
         sigma0[fitted] = numpy.sqrt(abs(numpy.diag(inv(alpha0))))
     sigmapar = getsigmaparameters(fittedpar,sigma0,constrains)
 
-    if not fulloutput:
-        return fittedpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist()
-    else:
-        return fittedpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist(),niter,lastdeltachi
+    output = fittedpar.tolist(), chisq/(len(y)-len(fitted)), sigmapar.tolist()
+    if fulloutput:
+        output += niter, lastdeltachi
+    if jacobian:
+        if deriv is None:
+            deriv = _model_derivatives(model, fittedpar, x, constrains, free_index,
+                                       noigno, model_deriv)
+        output += deriv.T,
+
+    return output
 
 def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,linear=None):
+    return _chisq_alpha_beta(model0, parameters, x, y, weight, constrains,
+                             model_deriv=model_deriv, linear=linear)[:-1]
+
+def _chisq_alpha_beta(model0, parameters, x, y, weight, constrains, model_deriv=None,
+                      linear=None):
+    """
+    The result of ChisqAlphaBeta and the derivatives of _model_derivatives
+    """
     if linear is None:linear=0
     model = model0
     #nr0, nc = data.shape
@@ -541,60 +577,17 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
     fitparam = numpy.array(fitparam, numpy.float64)
     alpha = numpy.zeros((n_free, n_free),numpy.float64)
     beta = numpy.zeros((1,n_free),numpy.float64)
-    delta = abs(fitparam + numpy.equal(fitparam,0.0)) * 0.00001
-    nr  = x.shape[0]
 
-    ##############
-    # Prior to each call to the function one has to re-calculate the
-    # parameters
     pwork = parameters.copy()
     for i in range(n_free):
         pwork [free_index[i]] = fitparam [i]
-    newpar = getparameters(pwork.tolist(),constrains)
-    newpar = numpy.take(newpar,noigno)
 
     if n_free == 0:
         raise ValueError("No free parameters to fit")
 
-    for i in range(n_free):
-        if model_deriv is None:
-            #pwork = parameters.copy()
-            # one-sided derivative at a limit
-            low, high = _parameter_limits(constrains, free_index[i])
-            low = max(fitparam [i] - delta [i], low)
-            high = min(fitparam [i] + delta [i], high)
-
-            pwork [free_index[i]] = high
-            newpar = getparameters(pwork.tolist(),constrains)
-            newpar=numpy.take(newpar,noigno)
-            f1 = model(newpar, x)
-
-            pwork [free_index[i]] = low
-            newpar = getparameters(pwork.tolist(),constrains)
-            newpar=numpy.take(newpar,noigno)
-            f2 = model(newpar, x)
-
-            help0 = (f1-f2) / (high - low)
-            help0 = help0 * derivfactor[i]
-            pwork [free_index[i]] = fitparam [i]
-            #removed I resize outside the loop:
-            #help0 = numpy.resize(help0,(1,nr))
-        else:
-            # the parameters related to the fitted one contribute to the derivative
-            work = numpy.array(getparameters(pwork.tolist(),constrains))
-
-            help0 = 0.0
-            for index, factor in _parameter_derivatives(constrains, free_index[i]):
-                help0 = help0 + factor * model_deriv(work,index,x)
-            help0 = help0 * derivfactor[i]
-
-        if i == 0 :
-            deriv = help0
-        else:
-            deriv = numpy.concatenate((deriv,help0), 0)
-
-    #line added to resize outside the loop
-    deriv=numpy.resize(deriv,(n_free,nr))
+    deriv = _model_derivatives(model, pwork, x, constrains, free_index, noigno,
+                               model_deriv)
+    nr = deriv.shape[1]
 
     if linear:
         pseudobetahelp = weight * y
@@ -633,7 +626,50 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
         chisq = (help0 * deltay).sum()
 
     return chisq, alpha, beta, \
-           n_free, free_index, noigno, fitparam, derivfactor
+           n_free, free_index, noigno, fitparam, derivfactor, deriv
+
+def _model_derivatives(model, parameters, x, constrains, free_index, noigno,
+                       model_deriv=None):
+    """
+    Derivatives of the model with respect to the fitted parameters
+
+    free_index, noigno - from ChisqAlphaBeta
+
+    Returns an array of shape (n_fitted, n_points)
+    """
+
+    deriv = numpy.zeros((len(free_index), x.shape[0]), numpy.float64)
+    pwork = numpy.array(parameters, dtype=numpy.float64)
+
+    for row, i in enumerate(free_index):
+        if model_deriv is None:
+            value = pwork[i]
+            delta = abs(value + (value == 0)) * 0.00001
+
+            # one-sided derivative at a limit
+            low, high = _parameter_limits(constrains, i)
+            low = max(value - delta, low)
+            high = min(value + delta, high)
+
+            pwork[i] = high
+            f1 = model(numpy.take(getparameters(pwork.tolist(), constrains), noigno), x)
+
+            pwork[i] = low
+            f2 = model(numpy.take(getparameters(pwork.tolist(), constrains), noigno), x)
+
+            pwork[i] = value
+            derivative = (f1 - f2) / (high - low)
+        else:
+            # the parameters related to the fitted one contribute to the derivative
+            work = numpy.array(getparameters(pwork.tolist(), constrains))
+
+            derivative = 0.0
+            for index, factor in _parameter_derivatives(constrains, i):
+                derivative = derivative + factor * model_deriv(work, index, x)
+
+        deriv[row] = numpy.resize(derivative, x.shape[0])
+
+    return deriv
 
 def _parameter_limits(constrains, index):
     """
