@@ -2401,7 +2401,7 @@ class McaTheory(object):
                 result[group][peak]['chisq']     = chisq
                 if fitarea == 0:
                     result[group][peak]['fitarea']   = 0.0
-                    result[group][peak]['sigmaarea'] = 0.0
+                    result[group][peak]['sigmaarea'] = sigmaarea * result[group][peak]['ratio']
                 elif self.__HYPERMET:
                     result[group][peak]['fitarea']   = PEAKSW[i][j,0] * (1.0 + PEAKSW[i] [j,3]) / gain
                     result[group][peak]['sigmaarea'] = result[group][peak]['fitarea']* \
@@ -2452,7 +2452,7 @@ class McaTheory(object):
                            result[group][peak]['sigmaarea'] = result[group][peak]['fitarea']  * abs(sigmaarea/fitarea)
                         else:
                            result[group][peak]['fitarea']   = 0.0
-                           result[group][peak]['sigmaarea'] = 0.0
+                           result[group][peak]['sigmaarea'] = result[group][peak0]['sigmaarea'] * result[group][peak]['ratio']
                         j += 1
                 else:
                     result[group]['escapepeaks'] = []
@@ -2498,7 +2498,7 @@ class McaTheory(object):
                                result[group][peak]['sigmaarea'] = result[group][peak]['fitarea']  * abs(sigmaarea/fitarea)
                             else:
                                result[group][peak]['fitarea']   = 0.0
-                               result[group][peak]['sigmaarea'] = 0.0
+                               result[group][peak]['sigmaarea'] = result[group][peak0]['sigmaarea'] * result[group][peak]['ratio']
                             if len(index0):
                                 if result[group][peak]['fitarea'] > 0:
                                     result[group][peak]['statistics'] = numpy.take(self.ydata, index0).sum()
