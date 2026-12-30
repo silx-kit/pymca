@@ -146,6 +146,16 @@ class testGefit(unittest.TestCase):
         self._assertExactSolution(free, (self.gefit.CSUM, 0, 60),
                                   [[1, -1, 0], [0, 0, 1]], [0, 60, 0])
 
+    def testGefitNegativeFactor(self):
+        """
+        The uncertainty is positive when the factor is negative
+        """
+        self.testGefitImport()
+        self._assertExactSolution((self.gefit.CFREE, 0, 0),
+                                  (self.gefit.CFACTOR, 0, -0.5),
+                                  [[1, -0.5, 0], [0, 0, 1]], [0, 0, 0],
+                                  amplitudes=(20, -10, 100))
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -156,6 +166,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitImport"))
         testSuite.addTest(testGefit("testGefitLeastSquares"))
         testSuite.addTest(testGefit("testGefitRelatedParameters"))
+        testSuite.addTest(testGefit("testGefitNegativeFactor"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 

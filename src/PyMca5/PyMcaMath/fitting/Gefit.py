@@ -645,9 +645,10 @@ def getsigmaparameters(parameters,sigma0,constrains):
                 sigma_par [i] = parameters[i]
         elif abs(constrains[0][i]) == CFIXED:
             sigma_par[i] = parameters[i]
+
     for i in range(len(constrains [0])):
         if constrains[0][i] == CFACTOR:
-            sigma_par [i] = constrains[2][i]*sigma_par[int(constrains[1][i])]
+            sigma_par [i] = abs(constrains[2][i])*sigma_par[int(constrains[1][i])]
         elif constrains[0][i] == CDELTA:
             sigma_par [i] = sigma_par[int(constrains[1][i])]
         elif constrains[0][i] == CSUM:
