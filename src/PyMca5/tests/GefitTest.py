@@ -83,6 +83,69 @@ class testGefit(unittest.TestCase):
         # Height, Position, FWHM
         self.assertTrue(abs(fit.paramlist[1]["estimation"] - 5.0) < 0.1)
 
+    def _assertExactSolution(self, first, second, related, offset,
+                             amplitudes=(20, 30, 100), linear=0):
+        """
+        The fit of two overlapping peaks on a constant background gives the exact
+        solution of the least-squares problem, with and without analytical
+        derivatives
+
+        first, second - constraint of the peak areas (code, constrains[1],
+                        constrains[2])
+
+        related - derivatives of the three parameters with respect to the fitted
+                  ones, with one row for each fitted parameter
+
+        offset - values of the three parameters when the fitted ones are zero
+        """
+        self.testGefitImport()
+        x = numpy.arange(100.)
+        profiles = numpy.array([numpy.exp(-0.5 * ((x - 40) / 4.) ** 2),
+                                numpy.exp(-0.5 * ((x - 52) / 4.) ** 2),
+                                numpy.ones(100)])
+
+        def model(param, t):
+            return numpy.dot(param, profiles[:, t.astype(int)])
+
+        def derivative(param, index, t):
+            return profiles[index, t.astype(int)]
+
+        y = model(amplitudes, x) + numpy.sin(x)
+        related = numpy.array(related, dtype=float)
+        matrix = numpy.dot(related, profiles).T
+        solution = numpy.linalg.lstsq(matrix, y - model(offset, x), rcond=None)[0]
+        expected = numpy.dot(solution, related) + offset
+        covariance = numpy.linalg.inv(numpy.dot(matrix.T, matrix))
+        expectedSigma = numpy.sqrt(numpy.diag(
+            numpy.dot(related.T, numpy.dot(covariance, related))))
+
+        constrains = numpy.transpose([first, second, (self.gefit.CFREE, 0, 0)])
+        for start in (6.0, 11.0):
+            for model_deriv in (None, derivative):
+                fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                        model, [start, 10.0, 90.0],
+                                        xdata=x, ydata=y,
+                                        sigmadata=numpy.ones(100),
+                                        constrains=constrains.tolist(),
+                                        model_deriv=model_deriv,
+                                        deltachi=1e-9, linear=linear)
+                message = "start %s, analytical derivative %s" % \
+                          (start, model_deriv is not None)
+                numpy.testing.assert_allclose(fittedpar, expected, atol=1e-3,
+                                              err_msg=message)
+                numpy.testing.assert_allclose(sigmapar, expectedSigma, atol=1e-3,
+                                              err_msg=message)
+
+    def testGefitRelatedParameters(self):
+        self.testGefitImport()
+        free = (self.gefit.CFREE, 0, 0)
+        self._assertExactSolution(free, (self.gefit.CFACTOR, 0, 1.2),
+                                  [[1, 1.2, 0], [0, 0, 1]], [0, 0, 0])
+        self._assertExactSolution(free, (self.gefit.CDELTA, 0, 8),
+                                  [[1, 1, 0], [0, 0, 1]], [0, 8, 0])
+        self._assertExactSolution(free, (self.gefit.CSUM, 0, 60),
+                                  [[1, -1, 0], [0, 0, 1]], [0, 60, 0])
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -92,6 +155,7 @@ def getSuite(auto=True):
         # use a predefined order
         testSuite.addTest(testGefit("testGefitImport"))
         testSuite.addTest(testGefit("testGefitLeastSquares"))
+        testSuite.addTest(testGefit("testGefitRelatedParameters"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
