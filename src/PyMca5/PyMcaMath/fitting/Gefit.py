@@ -104,6 +104,10 @@ def LeastSquaresFit(model, parameters0, data=None, maxiter = 100,constrains=None
 
         fitted_parameters, reduced_chi_square, uncertainties
 
+        The uncertainty is 0 for fixed parameters, because their value is given. It is NaN when it is
+        not defined: for ignored parameters, for parameters that end at a limit and for parameters
+        without influence on the model, like the position of a peak with a height of 0.
+
     """
     if constrains is None:
         constrains = []
@@ -780,10 +784,8 @@ def getsigmaparameters(parameters,sigma0,constrains):
             if (pmax > pmin) & (parameters [i] <= pmax) & (parameters [i] >= pmin):
                 sigma_par [i] = sigma0[n_free]
                 n_free += 1
-            else:
-                sigma_par [i] = parameters[i]
-        elif abs(constrains[0][i]) == CFIXED:
-            sigma_par[i] = parameters[i]
+        elif constrains[0][i] == CIGNORED:
+            sigma_par [i] = numpy.nan
 
     for i in _sort_related_parameters(constrains):
         if constrains[0][i] == CFACTOR:

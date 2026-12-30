@@ -273,6 +273,7 @@ class testGefit(unittest.TestCase):
                                 linear=linear)
             numpy.testing.assert_allclose(fittedpar, [3, 0, 2], atol=1e-3)
             self.assertAlmostEqual(chisq, 0)
+            self.assertTrue(numpy.isnan(sigmapar[1]))
 
     def testGefitQuotedStart(self):
         """
@@ -389,6 +390,29 @@ class testGefit(unittest.TestCase):
         expected = ((y - model(fittedpar, x)) ** 2).sum() / 2
         self.assertAlmostEqual(chisq, expected)
 
+    def testGefitFixedParameterUncertainty(self):
+        """
+        Fixed parameters have an uncertainty of zero, and also the parameters related
+        to them
+        """
+        self.testGefitImport()
+        x = numpy.arange(50.)
+        for constraint in ((self.gefit.CFIXED, 0, 0), (self.gefit.CQUOTED, 3, 3)):
+            for linear in (0, 1):
+                fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: numpy.dot(param, [t ** 0, t, t ** 2]),
+                                [1.0, 3.0, 6.0],
+                                xdata=x,
+                                ydata=2 + 3 * x + 6 * x ** 2,
+                                sigmadata=numpy.ones(50),
+                                constrains=numpy.transpose(
+                                    [(self.gefit.CFREE, 0, 0),
+                                     constraint,
+                                     (self.gefit.CFACTOR, 1, 2)]).tolist(),
+                                linear=linear)
+                numpy.testing.assert_allclose(fittedpar, [2, 3, 6], atol=1e-3)
+                numpy.testing.assert_allclose(sigmapar, [1 / numpy.sqrt(50), 0, 0])
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -413,6 +437,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitCircularParameters"))
         testSuite.addTest(testGefit("testGefitUsesAllData"))
         testSuite.addTest(testGefit("testGefitRejectedParameters"))
+        testSuite.addTest(testGefit("testGefitFixedParameterUncertainty"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
