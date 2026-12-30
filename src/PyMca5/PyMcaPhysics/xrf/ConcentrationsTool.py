@@ -548,7 +548,9 @@ class ConcentrationsTool(object):
             #solidangle = config['area']/(4.0 * numpy.pi * pow(config['distance'],2))
             radius2 = config['area']/numpy.pi
             solidangle = 0.5 * (1.0 -  (config['distance']/numpy.sqrt(pow(config['distance'],2)+ radius2)))
-            flux       = config['flux'] * config['time']
+            # photons that are not in the pile-up peaks
+            flux       = config['flux'] * config['time'] / \
+                         fitresult['result'].get('pileupfactor', 1.0)
 
         #print "OBTAINED FLUX * SOLID ANGLE= ",flux * solidangle
         #print "flux * time = ",flux

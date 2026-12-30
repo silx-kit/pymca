@@ -264,6 +264,39 @@ class testXrf(unittest.TestCase):
         self.assertTrue(os.path.isfile(trainingDataFile),
                         "File %s is not an actual file" % trainingDataFile)
 
+    def testParameterLimits(self):
+        from PyMca5.PyMcaMath.fitting import Gefit
+        from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
+        from PyMca5.tests import XrfData
+
+        for hypermetflag in [15, 0]:
+            configuration = XrfData.generateXRFConfig()
+            configuration["fit"].update({"hypermetflag": hypermetflag,
+                                         "fitfunction": int(hypermetflag == 0),
+                                         "sumflag": 1,
+                                         "linearfitflag": 0})
+            for section in ["detector", "peakshape"]:
+                for key in configuration[section]:
+                    if key.startswith("fixed"):
+                        configuration[section][key] = 0
+                    elif key.startswith("delta"):
+                        configuration[section][key] = 100.0
+            mcaFit = ClassMcaTheory.McaTheory()
+            mcaFit.configure(configuration)
+            mcaFit.setData(y=numpy.ones(2048))
+            mcaFit.estimate()
+
+            limits = {}
+            for name, (code, limit1, limit2) in zip(mcaFit.PARAMETERS, mcaFit.codes.T):
+                if code == Gefit.CQUOTED:
+                    limits[name] = min(limit1, limit2), max(limit1, limit2)
+            self.assertLess(limits.pop("Zero")[0], 0)
+            self.assertIn("Sum", limits)
+            for name, (lower, _) in limits.items():
+                self.assertEqual(lower, 0, name)
+            if not hypermetflag:
+                self.assertEqual(limits["Eta Factor"][1], 1)
+
     def testTrainingDataFit(self):
         from PyMca5.PyMcaIO import specfilewrapper as specfile
         from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
@@ -551,6 +584,7 @@ def getSuite(auto=True):
         # use a predefined order
         testSuite.addTest(testXrf("testTrainingDataDirectoryPresence"))
         testSuite.addTest(testXrf("testTrainingDataFilePresence"))
+        testSuite.addTest(testXrf("testParameterLimits"))
         testSuite.addTest(testXrf("testTrainingDataFit"))
         testSuite.addTest(testXrf("testStainlessSteelDataFit"))
     return testSuite

@@ -913,6 +913,12 @@ class FastXRFLinearFit(object):
         massShape[0] = nValues * nElements
         massFractions = numpy.zeros(massShape, dtype=results.dtype)
 
+        # Counts in the peaks with their tails and step
+        tailFactors = self._mcaTheory._getTailFactors(self._mcaTheory.parameters)
+        names = self._mcaTheory.PARAMETERS[self._mcaTheory.NGLOBAL:]
+        areas = [results[nFreeBkg + i] * tailFactors[names.index(group)]
+                 for i, group in enumerate(fitresult['result']['groups'])]
+
         referenceElement = addInfo['ReferenceElement']
         referenceTransitions = addInfo['ReferenceTransitions']
         _logger.debug("Reference <%s>  transition <%s>",
@@ -930,7 +936,7 @@ class FastXRFLinearFit(object):
                     if hasattr(liveTimeFactor, "shape"):
                         liveTimeFactor = liveTimeFactor.reshape(*results[nFreeBkg+i].shape)
                 massFractions[counter] = liveTimeFactor * \
-                    results[nFreeBkg+i] * \
+                    areas[i] * \
                     (concentrationsResult['mass fraction'][group] / \
                         fitresult['result'][group]['fitarea'])
                 counter += 1
@@ -938,7 +944,7 @@ class FastXRFLinearFit(object):
                     for layer in concentrationsResult['layerlist']:
                         labels.append((group, layer))
                         massFractions[counter] = liveTimeFactor * \
-                                results[nFreeBkg+i] * \
+                                areas[i] * \
                                 (concentrationsResult[layer]['mass fraction'][group] / \
                                     fitresult['result'][group]['fitarea'])
                         counter += 1
@@ -965,15 +971,15 @@ class FastXRFLinearFit(object):
                     continue
                 labels.append(group)
                 goodI = results[nFreeBkg+i] > 0
-                tmp = results[nFreeBkg+idx][goodI]
-                massFractions[counter][goodI] = (results[nFreeBkg+i][goodI]/(tmp + (tmp == 0))) *\
+                tmp = areas[idx][goodI]
+                massFractions[counter][goodI] = (areas[i][goodI]/(tmp + (tmp == 0))) *\
                             ((referenceArea/fitresult['result'][group]['fitarea']) *\
                             (concentrationsResult['mass fraction'][group]))
                 counter += 1
                 if len(concentrationsResult['layerlist']) > 1:
                     for layer in concentrationsResult['layerlist']:
                         labels.append((group, layer))
-                        massFractions[counter][goodI] = (results[nFreeBkg+i][goodI]/(tmp + (tmp == 0))) *\
+                        massFractions[counter][goodI] = (areas[i][goodI]/(tmp + (tmp == 0))) *\
                             ((referenceArea/fitresult['result'][group]['fitarea']) *\
                             (concentrationsResult[layer]['mass fraction'][group]))
                         counter += 1

@@ -850,6 +850,10 @@ class FitParamWidget(FitParamForm):
         self.shortCheck.setChecked(shortflag)
         self.longCheck.setChecked(longflag)
         self.stepCheck.setChecked(stepflag)
+        hypermetareaflag= self.__get("fit", "hypermetareaflag", 3, int)
+        self.shortAreaCheck.setChecked((hypermetareaflag >> 1) & 1)
+        self.longAreaCheck.setChecked((hypermetareaflag >> 2) & 1)
+        self.stepAreaCheck.setChecked((hypermetareaflag >> 3) & 1)
         energylist  = self.__get("fit", "energy", None, None)
         if type(energylist) != type([]):
             energy     = self.__get("fit", "energy", None, float)
@@ -915,6 +919,9 @@ class FitParamWidget(FitParamForm):
                 pars["hypermetflag"]= 1 + shortflag*2 + longflag*4 + stepflag*8
             else:
                 pars["hypermetflag"]= 0
+            pars["hypermetareaflag"]= 1 + int(self.shortAreaCheck.isChecked())*2 + \
+                                      int(self.longAreaCheck.isChecked())*4 + \
+                                      int(self.stepAreaCheck.isChecked())*8
             pars['energy'],pars['energyweight'],pars['energyflag'], pars['energyscatter']= \
                                 self.energyTable.getParameters()
             return pars
