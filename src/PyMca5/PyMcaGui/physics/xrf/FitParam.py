@@ -850,7 +850,7 @@ class FitParamWidget(FitParamForm):
         self.shortCheck.setChecked(shortflag)
         self.longCheck.setChecked(longflag)
         self.stepCheck.setChecked(stepflag)
-        hypermetareaflag= self.__get("fit", "hypermetareaflag", 15, int)
+        hypermetareaflag= self.__get("fit", "hypermetareaflag", 3, int)
         self.shortAreaCheck.setChecked((hypermetareaflag >> 1) & 1)
         self.longAreaCheck.setChecked((hypermetareaflag >> 2) & 1)
         self.stepAreaCheck.setChecked((hypermetareaflag >> 3) & 1)

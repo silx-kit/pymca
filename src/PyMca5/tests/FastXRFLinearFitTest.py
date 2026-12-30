@@ -162,11 +162,10 @@ class testFastXRFLinearFit(unittest.TestCase):
         photons = 1e6
         group = "Fe K"
 
-        def configureFit(hypermetflag, pileupFraction=0, hypermetareaflag=15):
+        def configureFit(hypermetflag, pileupFraction=0, hypermetareaflag=None):
             configuration = XrfData.generateXRFConfig()
             configuration["peaks"] = {"Fe": ["K"]}
             configuration["fit"].update({"hypermetflag": hypermetflag,
-                                         "hypermetareaflag": hypermetareaflag,
                                          "sumflag": int(pileupFraction > 0),
                                          "escapeflag": 0,
                                          "scatterflag": 0,
@@ -178,6 +177,8 @@ class testFastXRFLinearFit(unittest.TestCase):
                                          "use_limit": 1,
                                          "xmin": 1,
                                          "xmax": nChannels - 2})
+            if hypermetareaflag is not None:
+                configuration["fit"]["hypermetareaflag"] = hypermetareaflag
             configuration["peakshape"].update({"st_arearatio": 0.05,
                                                "st_sloperatio": 0.5,
                                                "lt_arearatio": 0.02,
@@ -200,7 +201,7 @@ class testFastXRFLinearFit(unittest.TestCase):
             parameters[mcaFit.PARAMETERS.index(group)] = 1.0
             return mcaFit.mcatheory(parameters, numpy.arange(nChannels), summing=0)
 
-        def massFractions(hypermetflag, pileupFraction=0, hypermetareaflag=15):
+        def massFractions(hypermetflag, pileupFraction=0, hypermetareaflag=None):
             mcaFit, configuration = configureFit(hypermetflag, pileupFraction,
                                                  hypermetareaflag)
 
@@ -233,14 +234,14 @@ class testFastXRFLinearFit(unittest.TestCase):
         expected = massFractions(1)[0]
         for hypermetflag, pileupFraction in [(1, 0), (3, 0), (5, 0), (9, 0), (1, 0.04), (15, 0.04)]:
             with self.subTest(hypermetflag=hypermetflag, pileupFraction=pileupFraction):
-                numpy.testing.assert_allclose(massFractions(hypermetflag, pileupFraction),
+                numpy.testing.assert_allclose(massFractions(hypermetflag, pileupFraction, 15),
                                               expected,
                                               rtol=2e-3)
 
-        # The long tail and the step do not count for the element
+        # By default, the long tail and the step do not count for the element
         ratio = simulatePeak(configureFit(3)[0]).sum() / \
             simulatePeak(configureFit(15)[0]).sum()
-        numpy.testing.assert_allclose(massFractions(15, hypermetareaflag=3),
+        numpy.testing.assert_allclose(massFractions(15),
                                       expected * ratio,
                                       rtol=2e-3)
 

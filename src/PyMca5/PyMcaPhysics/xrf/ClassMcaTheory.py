@@ -2296,11 +2296,12 @@ class McaTheory(object):
 
         The tails and the step of a line are between zero and the energy of the line.
         The bits of hypermetareaflag select the ones to include, as in hypermetflag.
+        By default, only the short tail is included.
         """
         factors = numpy.ones(len(energies), numpy.float64)
         if not self.__HYPERMET:
             return factors
-        flag = self.config['fit'].get('hypermetareaflag', 15)
+        flag = self.config['fit'].get('hypermetareaflag', 3)
         values = dict(zip(self.PARAMETERS, param))
         if (flag & 2) and values['ST AreaR']:
             factors += values['ST AreaR']
