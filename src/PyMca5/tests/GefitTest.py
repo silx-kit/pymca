@@ -118,6 +118,8 @@ class testGefit(unittest.TestCase):
         covariance = numpy.linalg.inv(numpy.dot(matrix.T, matrix))
         expectedSigma = numpy.sqrt(numpy.diag(
             numpy.dot(related.T, numpy.dot(covariance, related))))
+        # parameters at a limit
+        expectedSigma[(related == 0).all(axis=0)] = numpy.nan
 
         constrains = numpy.transpose([first, second, (self.gefit.CFREE, 0, 0)])
         for start in (6.0, 11.0):
@@ -156,6 +158,57 @@ class testGefit(unittest.TestCase):
                                   [[1, -0.5, 0], [0, 0, 1]], [0, 0, 0],
                                   amplitudes=(20, -10, 100))
 
+    def testGefitPositiveParameter(self):
+        """
+        A positive parameter is zero when the solution without constraint is negative
+        """
+        self.testGefitImport()
+        positive = (self.gefit.CPOSITIVE, 0, 0)
+        free = (self.gefit.CFREE, 0, 0)
+        self._assertExactSolution(positive, free, numpy.identity(3), [0, 0, 0])
+        self._assertExactSolution(positive, free, [[0, 1, 0], [0, 0, 1]],
+                                  [0, 0, 0], amplitudes=(-20, 30, 100))
+
+    def testGefitPeakHeightAtZero(self):
+        """
+        The other parameters are fitted when the height of a peak becomes zero, so
+        that its position and width have no influence on the model
+        """
+        self.testGefitImport()
+        x = numpy.arange(100.)
+
+        def model(param, t):
+            peak = numpy.exp(-0.5 * ((t - param[2]) / param[3]) ** 2)
+            return param[0] + param[1] * peak
+
+        y = model([100, -20, 50, 5], x)
+        fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                model,
+                                [90.0, 10.0, 48.0, 6.0],
+                                xdata=x,
+                                ydata=y,
+                                sigmadata=numpy.ones(100),
+                                constrains=[[self.gefit.CFREE, self.gefit.CPOSITIVE,
+                                             self.gefit.CFREE, self.gefit.CFREE],
+                                            [0] * 4, [0] * 4],
+                                deltachi=1e-9)
+        self.assertEqual(fittedpar[1], 0)
+        self.assertAlmostEqual(fittedpar[0], y.mean())
+        self.assertTrue(numpy.isnan(sigmapar[1:]).all())
+
+    def testGefitAllParametersAtZero(self):
+        self.testGefitImport()
+        x = numpy.arange(100.)
+        fittedpar, chisq, sigmapar = self.gefit.LeastSquaresFit(
+                                lambda param, t: param[0] * numpy.ones(len(t)),
+                                [1.0],
+                                xdata=x,
+                                ydata=-numpy.ones(100),
+                                sigmadata=numpy.ones(100),
+                                constrains=[[self.gefit.CPOSITIVE], [0], [0]])
+        self.assertEqual(fittedpar, [0.0])
+        self.assertTrue(numpy.isnan(sigmapar[0]))
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -167,6 +220,9 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitLeastSquares"))
         testSuite.addTest(testGefit("testGefitRelatedParameters"))
         testSuite.addTest(testGefit("testGefitNegativeFactor"))
+        testSuite.addTest(testGefit("testGefitPositiveParameter"))
+        testSuite.addTest(testGefit("testGefitPeakHeightAtZero"))
+        testSuite.addTest(testGefit("testGefitAllParametersAtZero"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
