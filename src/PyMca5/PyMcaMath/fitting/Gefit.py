@@ -425,28 +425,13 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
             pwork = numpy.zeros(deltapar.shape, numpy.float64)
             clipped = False
             for i in range(n_free):
-                if constrains [0] [free_index[i]] in (CFREE, CPOSITIVE):
-                    low, high = _parameter_limits(constrains, free_index[i])
-                    value = fitparam [i] + deltapar [0] [i]
-                    pwork [0] [i] = min(max(value, low), high)
-                    if pwork [0] [i] not in (value, fitparam [i]):
-                        clipped = True
-                elif constrains [0] [free_index[i]] == CQUOTED:
-                    pmax=max(constrains[1] [free_index[i]],
-                            constrains[2] [free_index[i]])
-                    pmin=min(constrains[1] [free_index[i]],
-                            constrains[2] [free_index[i]])
-                    A = 0.5 * (pmax + pmin)
-                    B = 0.5 * (pmax - pmin)
-                    if (B != 0):
-                        pwork [0] [i] = A + \
-                                    B * numpy.sin(numpy.arcsin((fitparam[i] - A)/B)+ \
-                                    deltapar [0] [i])
-                    else:
-                        print("Error processing constrained fit")
-                        print("Parameter limits are",pmin,' and ',pmax)
-                        print("A = ",A,"B = ",B)
+                low, high = _parameter_limits(constrains, free_index[i])
+                value = fitparam [i] + deltapar [0] [i]
+                pwork [0] [i] = min(max(value, low), high)
+                if pwork [0] [i] not in (value, fitparam [i]):
+                    clipped = True
                 newpar [free_index[i]] = pwork [0] [i]
+
             newpar=numpy.array(getparameters(newpar,constrains))
             workpar = numpy.take(newpar,noigno)
             #yfit = model(workpar.tolist(), x)
@@ -513,10 +498,8 @@ def ChisqAlphaBeta(model0, parameters, x,y,weight, constrains,model_deriv=None,l
             if ((pmax-pmin) > 0) & \
                (parameters[i] <= pmax) & \
                (parameters[i] >= pmin):
-                A = 0.5 * (pmax + pmin)
-                B = 0.5 * (pmax - pmin)
                 fitparam.append(parameters[i])
-                derivfactor.append(B*numpy.cos(numpy.arcsin((parameters[i] - A)/B)))
+                derivfactor.append(1.0)
                 free_index.append(i)
                 n_free += 1
             elif (pmax-pmin) > 0:
@@ -619,6 +602,9 @@ def _parameter_limits(constrains, index):
     """
     if constrains[0][index] == CPOSITIVE:
         return 0.0, numpy.inf
+    if constrains[0][index] == CQUOTED:
+        return min(constrains[1][index], constrains[2][index]), \
+               max(constrains[1][index], constrains[2][index])
     return -numpy.inf, numpy.inf
 
 def _parameter_derivatives(constrains, index):
@@ -686,10 +672,10 @@ def getsigmaparameters(parameters,sigma0,constrains):
         elif constrains[0][i] == CQUOTED:
             pmax = max(constrains [1] [i], constrains [2] [i])
             pmin = min(constrains [1] [i], constrains [2] [i])
-            # A = 0.5 * (pmax + pmin)
-            B = 0.5 * (pmax - pmin)
-            if (B > 0) & (parameters [i] < pmax) & (parameters [i] > pmin):
-                sigma_par [i] = abs(B * numpy.cos(parameters[i]) * sigma0[n_free])
+            # same condition as in ChisqAlphaBeta: sigma0 has one value for each
+            # fitted parameter
+            if (pmax > pmin) & (parameters [i] <= pmax) & (parameters [i] >= pmin):
+                sigma_par [i] = sigma0[n_free]
                 n_free += 1
             else:
                 sigma_par [i] = parameters[i]
