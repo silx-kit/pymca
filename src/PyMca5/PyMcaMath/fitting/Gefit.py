@@ -774,10 +774,6 @@ def getsigmaparameters(parameters,sigma0,constrains):
             if (pmax > pmin) & (parameters [i] <= pmax) & (parameters [i] >= pmin):
                 sigma_par [i] = sigma0[n_free]
                 n_free += 1
-            else:
-                sigma_par [i] = parameters[i]
-        elif abs(constrains[0][i]) == CFIXED:
-            sigma_par[i] = parameters[i]
 
     for i in getrelatedorder(constrains):
         if constrains[0][i] == CFACTOR:
