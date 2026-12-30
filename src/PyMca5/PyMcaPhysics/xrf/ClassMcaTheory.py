@@ -62,6 +62,23 @@ OLDESCAPE = 0
 MAX_ATTENUATION = 1.0E-300
 
 
+def smoothSpectrum(y, width):
+    """
+    Smooth a spectrum before the calculation of its background
+
+    :param y: the spectrum
+    :param width: width of the Savitsky-Golay filter in channels
+    :returns: smoothed spectrum, one dimension
+    """
+    y = numpy.ravel(y).astype(numpy.float64)
+    result = SpecfitFuns.SavitskyGolay(y, width)
+    if len(result) > 1:
+        result[1:-1] = numpy.convolve(result, [0.25, 0.5, 0.25], mode="valid")
+        result[0] = 0.5 * (result[0] + result[1])
+        result[-1] = 0.5 * (result[-1] + result[-2])
+    return result
+
+
 class McaTheory(object):
     def __init__(self, initdict=None, filelist=None, **kw):
         self.ydata0  = None
@@ -1175,29 +1192,6 @@ class McaTheory(object):
     def getLastTime(self):
         return self.__lastTime
 
-    def __smooth(self,y):
-        f=[0.25,0.5,0.25]
-        try:
-            if hasattr(y, "shape"):
-                if len(y.shape) > 1:
-                    result=SpecfitFuns.SavitskyGolay(numpy.ravel(y).astype(numpy.float64),
-                                    self.config['fit']['stripfilterwidth'])
-                else:
-                    result=SpecfitFuns.SavitskyGolay(numpy.array(y).astype(numpy.float64),
-                                    self.config['fit']['stripfilterwidth'])
-            else:
-                result=SpecfitFuns.SavitskyGolay(numpy.array(y).astype(numpy.float64),
-                                    self.config['fit']['stripfilterwidth'])
-        except Exception:
-            print("Unsuccessful Savitsky-Golay smoothing: %s" % sys.exc_info())
-            raise
-        if len(result) > 1:
-            result[1:-1]=numpy.convolve(result,f,mode=0)
-            result[0]=0.5*(result[0]+result[1])
-            result[-1]=0.5*(result[-1]+result[-2])
-        return result
-
-
     def __getselfzz(self):
         n=len(self.xdata)
 
@@ -1215,7 +1209,7 @@ class McaTheory(object):
                             anchorslist.append(index)
 
         #work with smoothed data
-        ysmooth = numpy.ravel(self.__smooth(self.ydata))
+        ysmooth = smoothSpectrum(self.ydata, self.config['fit']['stripfilterwidth'])
 
         #SNIP algorithm
         if self.config['fit']['stripalgorithm'] == 1:

@@ -371,10 +371,13 @@ class FastXRFLinearFit(object):
             while jStart < data.shape[1]:
                 jEnd = min(jStart + jStep, data.shape[1])
                 chunk[:,:(jEnd - jStart)] = data[i, jStart:jEnd, iXMin:iXMax+1].T
+                if weightPolicy == 2:
+                    # uncertainties of the counts before the background subtraction
+                    sigma_b = numpy.sqrt(chunk[:,:(jEnd - jStart)])
                 if config['fit']['stripflag']:
                     for k in range(jStep):
                         # obtain the smoothed spectrum
-                        background=SpecfitFuns.SavitskyGolay(chunk[:, k],
+                        background=ClassMcaTheory.smoothSpectrum(chunk[:, k],
                                                 config['fit']['stripfilterwidth'])
                         lastAnchor = 0
                         for anchor in anchorslist:
@@ -401,7 +404,8 @@ class FastXRFLinearFit(object):
                             digested_output=True,
                             svd=SVD,
                             last_svd=last_svd)
-                last_svd = ddict.get('svd', None)
+                if weightPolicy != 2:
+                    last_svd = ddict.get('svd', None)
                 parameters = ddict['parameters']
                 results[:, i, jStart:jEnd] = parameters
                 uncertainties[:, i, jStart:jEnd] = ddict['uncertainties']
@@ -506,11 +510,14 @@ class FastXRFLinearFit(object):
                             olddataRow = j
                         spectra[i] = tmpData[selectedIndices[1][i], iXMin:iXMax+1]
                 spectra = spectra.T
+                if weightPolicy == 2:
+                    # uncertainties of the counts before the background subtraction
+                    sigma_b = numpy.sqrt(spectra)
                 #
                 if config['fit']['stripflag']:
                     for k in range(spectra.shape[1]):
                         # obtain the smoothed spectrum
-                        background=SpecfitFuns.SavitskyGolay(spectra[:, k],
+                        background=ClassMcaTheory.smoothSpectrum(spectra[:, k],
                                                 config['fit']['stripfilterwidth'])
                         lastAnchor = 0
                         for anchor in anchorslist:
