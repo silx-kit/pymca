@@ -88,26 +88,24 @@ class SingleLayerStrategy(object):
         else:
             parentKey = "multilayer"
             daughterKey = None
-            if newConfiguration["SingleLayerStrategy"]["layer"].upper() == \
-                                                       ["AUTO"]:
-                # we have to find the layer where we should work
-                firstLayer = None
-                for layer in newConfiguration[parentKey]:
-                    if newConfiguration[parentKey][layer][0]:
-                        material = newConfiguration[parentKey][layer][1]
-                        composition = Elements.getMaterialMassFractions( \
-                                    [material], [1.0])
-                        for group in strategyConfiguration["peaks"]:
-                            if "-" in group:
-                                continue
-                            ele = group.split()[0]
-                            if ele in composition:
-                                daughterLayer = layer
-                                break
-                        if firstLayer is None:
-                            firstLayer = layer
-                if daughterKey is None:
-                    daughterKey = firstLayer
+            if strategyConfiguration["layer"].upper() == "AUTO":
+                # the first layer with an element of the strategy,
+                # or else the first layer
+                layers = sorted(layer for layer, values
+                                in newConfiguration[parentKey].items()
+                                if values[0])
+                elements = {group.split()[0]
+                            for group in strategyConfiguration["peaks"]
+                            if "-" not in group}
+                for layer in layers:
+                    material = newConfiguration[parentKey][layer][1]
+                    composition = Elements.getMaterialMassFractions([material],
+                                                                    [1.0])
+                    if elements.intersection(composition):
+                        daughterKey = layer
+                        break
+                if daughterKey is None and layers:
+                    daughterKey = layers[0]
             else:
                 daughterKey = newConfiguration["SingleLayerStrategy"]["layer"]
             if daughterKey is None:
