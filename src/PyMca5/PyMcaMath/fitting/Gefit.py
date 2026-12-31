@@ -462,7 +462,7 @@ def RestreinedLeastSquaresFit(model0,parameters0,data0,maxiter,
             yfit = model(workpar,x)
             chisq = (weight * pow(y-yfit, 2)).sum()
 
-            if chisq > chisq0:
+            if numpy.isnan(chisq) or chisq > chisq0:
                 # these parameters are rejected
                 chisq = chisq0
                 flambda = flambda * 10.0

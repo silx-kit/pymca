@@ -71,6 +71,20 @@ class testGefit(unittest.TestCase):
         for i in range(len(originalParameters)):
             self.assertTrue(abs(fittedpar[i] - originalParameters[i]) < 0.01)
 
+    def testGefitUndefinedModel(self):
+        # the model is not defined for a parameter of 2 or more, and the first
+        # step from the start value goes there
+        def model(parameters, x):
+            if parameters[0] >= 2:
+                return numpy.full(x.size, numpy.nan)
+            return parameters[0] ** 3 * numpy.ones(x.size)
+
+        x = numpy.arange(100.0)
+        parameters, chisq, _ = self.gefit.LeastSquaresFit(
+            model, [0.5], xdata=x, ydata=numpy.full(x.size, 3.0))
+        self.assertAlmostEqual(parameters[0], 3 ** (1 / 3))
+        self.assertAlmostEqual(chisq, 0)
+
     def testSpecfitStepUpEstimate(self):
         # steep edge: no peak found, the forced one is used
         from PyMca5.PyMcaMath.fitting import Specfit, SpecfitFunctions
@@ -502,6 +516,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitCircularParameters"))
         testSuite.addTest(testGefit("testGefitUsesAllData"))
         testSuite.addTest(testGefit("testGefitRejectedParameters"))
+        testSuite.addTest(testGefit("testGefitUndefinedModel"))
         testSuite.addTest(testGefit("testGefitFixedParameterUncertainty"))
         testSuite.addTest(testGefit("testGefitStartValues"))
         testSuite.addTest(testGefit("testGefitLinearNoInfluence"))
