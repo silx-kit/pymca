@@ -47,6 +47,14 @@ class testLinalg(unittest.TestCase):
         for result_svd, result_inv in zip(*results):
             numpy.testing.assert_allclose(result_inv, result_svd, rtol=1e-8)
 
+    def testLstsqDigestedCovariances(self):
+        x = numpy.linspace(0, 1, 50)
+        a = numpy.vstack([numpy.ones_like(x), x]).T
+        b = 1 + 2 * x
+        _, _, expected = lstsq(a, b, covariances=True)
+        result = lstsq(a, b, covariances=True, digested_output=True)
+        numpy.testing.assert_array_equal(result["covariances"], expected)
+
 
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
@@ -55,6 +63,7 @@ def getSuite(auto=True):
     else:
         # use a predefined order
         testSuite.addTest(testLinalg("testLstsqCovariancesWeighted"))
+        testSuite.addTest(testLinalg("testLstsqDigestedCovariances"))
     return testSuite
 
 

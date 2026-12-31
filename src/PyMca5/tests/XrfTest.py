@@ -563,6 +563,29 @@ class testXrf(unittest.TestCase):
             self.assertEqual(line["fitarea"], 0)
             self.assertTrue(numpy.isnan(line["sigmaarea"]))
 
+    def testJacobianOfFit(self):
+        from PyMca5.PyMcaMath.fitting import Gefit
+        from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
+        from PyMca5.tests import XrfData
+
+        data, _ = XrfData.generateXRFData(nRows=1, nColumns=1)
+        configuration = XrfData.generateXRFConfig()
+        mcaFit = ClassMcaTheory.ClassMcaTheory()
+        mcaFit.configure(configuration)
+        mcaFit.setData(numpy.arange(data.shape[-1]), data[0, 0, 0])
+        mcaFit.estimate()
+        fitresult = mcaFit.startfit(jacobian=True)
+
+        jacobian = fitresult[5]
+        codes = mcaFit.codes[0]
+        fitted = [i for i, code in enumerate(codes)
+                  if code in (Gefit.CFREE, Gefit.CPOSITIVE, Gefit.CQUOTED)]
+        self.assertEqual(jacobian.shape, (len(mcaFit.datatofit), len(fitted)))
+        x = mcaFit.datatofit[:, 0]
+        column = fitted.index(len(codes) - 1)
+        derivative = mcaFit.analyticalDerivative(fitresult[0], len(codes) - 1, x)
+        numpy.testing.assert_allclose(jacobian[:, column], numpy.ravel(derivative))
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -573,6 +596,7 @@ def getSuite(auto=True):
         testSuite.addTest(testXrf("testTrainingDataFilePresence"))
         testSuite.addTest(testXrf("testTrainingDataFit"))
         testSuite.addTest(testXrf("testStainlessSteelDataFit"))
+        testSuite.addTest(testXrf("testJacobianOfFit"))
         testSuite.addTest(testXrf("testUncertaintyOfAbsentElement"))
     return testSuite
 

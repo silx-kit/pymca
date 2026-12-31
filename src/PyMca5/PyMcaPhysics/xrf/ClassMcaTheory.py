@@ -2118,7 +2118,17 @@ class McaTheory(object):
                     self.linearMatrix = self.getPeakMatrixContribution(newpar)
         return newpar, codes
 
-    def startfit(self,digest=0, linear=None, currentIteration=None):
+    def startfit(self,digest=0, linear=None, currentIteration=None, jacobian=False):
+        """
+        Fit the data with the current configuration
+
+        digest - if True, return the fit result and the digested result
+
+        linear - Flag to indicate a linear fit. Default from the configuration.
+
+        jacobian - if True, the Jacobian is added to the end of the fit result,
+                   see Gefit.LeastSquaresFit
+        """
         if self.__toBeConfigured:
             self.estimate()
         if linear is None:
@@ -2133,7 +2143,8 @@ class McaTheory(object):
                                            maxiter=self.MAXITER,
                                     model_deriv=self.linearMcaTheoryDerivative,
                                            deltachi=self.config['fit']['deltachi'],
-                                           fulloutput=1, linear=linear)
+                                           fulloutput=1, linear=linear,
+                                           jacobian=jacobian and not self.__SUM)
             if self.__SUM:
                 #This is a patch but the alternative is
                 #to forbid linear fits with pile-up.
@@ -2152,7 +2163,8 @@ class McaTheory(object):
                                            maxiter=self.MAXITER,
                                     model_deriv=self.linearMcaTheoryDerivative,
                                            deltachi=self.config['fit']['deltachi'],
-                                           fulloutput=1, linear=linear)
+                                           fulloutput=1, linear=linear,
+                                           jacobian=jacobian)
 
         else:
             fitresult =  Gefit.LeastSquaresFit(self.mcatheory,
@@ -2163,7 +2175,8 @@ class McaTheory(object):
                                            maxiter=self.MAXITER,
                                            model_deriv=self.analyticalDerivative,
                                            deltachi=self.config['fit']['deltachi'],
-                                           fulloutput=1, linear=linear)
+                                           fulloutput=1, linear=linear,
+                                           jacobian=jacobian and not (self.__SUM and linear))
             if self.__SUM and linear:
                 #This is a patch but the alternative is
                 #to forbid linear fits with pile-up.
@@ -2182,7 +2195,8 @@ class McaTheory(object):
                                            maxiter=self.MAXITER,
                                            model_deriv=self.analyticalDerivative,
                                            deltachi=self.config['fit']['deltachi'],
-                                           fulloutput=1, linear=linear)
+                                           fulloutput=1, linear=linear,
+                                           jacobian=jacobian)
         self.fittedpar=fitresult[0]
         self.chisq    =fitresult[1]
         self.sigmapar =fitresult[2]
@@ -2224,11 +2238,13 @@ class McaTheory(object):
                     if digest:
                         fitresult = self.startfit(digest=digest,
                                               linear=linear,
-                                              currentIteration=iteration)[0]
+                                              currentIteration=iteration,
+                                              jacobian=jacobian)[0]
                     else:
                         fitresult = self.startfit(digest=digest,
                                               linear=linear,
-                                              currentIteration=iteration)
+                                              currentIteration=iteration,
+                                              jacobian=jacobian)
                     self.fittedpar=fitresult[0]
                     self.chisq    =fitresult[1]
                     self.sigmapar =fitresult[2]

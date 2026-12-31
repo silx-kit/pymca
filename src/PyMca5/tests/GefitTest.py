@@ -507,6 +507,93 @@ class testGefit(unittest.TestCase):
             self.assertTrue(numpy.isnan(sigmapar[0]))
             self.assertTrue(sigmapar[1] > 0)
 
+    def testGefitJacobian(self):
+        """
+        The Jacobian contains the derivatives with respect to the fitted parameters,
+        at the returned parameters
+        """
+        self.testGefitImport()
+        x = numpy.arange(100.)
+
+        def derivative(param, index, t):
+            # background, position and areas of two peaks, 20 channels apart
+            first = numpy.exp(-0.5 * ((t - param[1]) / 5) ** 2)
+            second = numpy.exp(-0.5 * ((t - param[1] - 20) / 5) ** 2)
+            return [numpy.ones(len(t)),
+                    (param[2] * first * (t - param[1]) +
+                     param[3] * second * (t - param[1] - 20)) / 25,
+                    first,
+                    second][index]
+
+        def model(param, t):
+            return param[0] + param[2] * derivative(param, 2, t) + \
+                   param[3] * derivative(param, 3, t)
+
+        # the second area is half of the first one and the background is negative
+        y = model([-1, 41, 100, 50], x)
+        constrains = [[self.gefit.CPOSITIVE, self.gefit.CFREE, self.gefit.CFREE,
+                       self.gefit.CFACTOR], [0, 0, 0, 2], [0, 0, 0, 0.5]]
+        for linear, position in ((0, self.gefit.CFREE), (1, self.gefit.CFIXED)):
+            constrains[0][1] = position
+            for model_deriv in (None, derivative):
+                for fulloutput in (0, 1):
+                    output = self.gefit.LeastSquaresFit(
+                                        model, [1.0, 40.0, 80.0, 40.0],
+                                        xdata=x, ydata=y,
+                                        sigmadata=numpy.ones(100),
+                                        constrains=constrains,
+                                        model_deriv=model_deriv,
+                                        fulloutput=fulloutput,
+                                        linear=linear,
+                                        jacobian=True)
+                    self.assertEqual(len(output), 6 if fulloutput else 4)
+                    fittedpar, sigmapar, jacobian = output[0], output[2], output[-1]
+
+                    expected = numpy.array([derivative(fittedpar, i, x)
+                                            for i in range(4)]).T
+                    expected[:, 2] += 0.5 * expected[:, 3]
+                    fitted = [0, 2] if position == self.gefit.CFIXED else [0, 1, 2]
+                    expected = expected[:, fitted]
+                    numpy.testing.assert_allclose(jacobian, expected, atol=1e-4)
+
+                    # the background is at its limit
+                    self.assertEqual(fittedpar[0], 0)
+                    self.assertTrue(numpy.isnan(sigmapar[0]))
+
+    def testGefitJacobianNeedsNoExtraDerivatives(self):
+        # The fit has already calculated the Jacobian, so asking for it must
+        # not add calls of the derivative function
+        x = numpy.arange(10.0)
+        evaluated = []
+
+        def line(p, x):
+            return p[0] + p[1] * x
+
+        def derivative(p, index, x):
+            evaluated.append(index)
+            return x ** index
+
+        # the result of the fit and the number of derivative calls
+        def fit(data, **kw):
+            evaluated.clear()
+            result = self.gefit.LeastSquaresFit(
+                line, [0.0, 0.0], xdata=x, ydata=data, sigmadata=numpy.ones(10),
+                model_deriv=derivative, **kw)
+            return result, len(evaluated)
+
+        cases = {
+            # the derivatives of a linear model are the same for all parameters
+            "linear": (2 + 3 * x, {"linear": 1}),
+            # nothing to fit: the best values are beyond the limits
+            "at limits": (-2 - 3 * x, {"constrains": [[1, 1], [0, 0], [0, 0]]}),
+        }
+        for name, (data, kw) in cases.items():
+            with self.subTest(name):
+                _, without = fit(data, **kw)
+                result, with_jacobian = fit(data, jacobian=True, **kw)
+                self.assertEqual(with_jacobian, without)
+                numpy.testing.assert_allclose(result[-1], numpy.array([x ** 0, x]).T)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -537,6 +624,8 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitStartValues"))
         testSuite.addTest(testGefit("testGefitLinearNoInfluence"))
         testSuite.addTest(testGefit("testSpecfitMinimumWidth"))
+        testSuite.addTest(testGefit("testGefitJacobian"))
+        testSuite.addTest(testGefit("testGefitJacobianNeedsNoExtraDerivatives"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 

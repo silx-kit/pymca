@@ -427,7 +427,7 @@ def lstsq(a, b, rcond=None, sigma_b=None, weight=False,
         ddict['parameters'] = result[0]
         if len(result) > 1:
             ddict['uncertainties'] = result[1]
-        elif covariances:
+        if covariances:
             ddict['covariances'] = result[2]
         if svd or fastest:
             ddict['svd'] = (U, s, V)
