@@ -560,6 +560,23 @@ class testXrf(unittest.TestCase):
         self.assertEqual(fluorescence[0], fluorescence[1])
         self.assertEqual(fluorescence[0], fluorescence[2])
 
+    @unittest.skipUnless(FISX, "fisx not available")
+    def testFisxTertiaryMultilayer(self):
+        # two identical layers are equivalent to one layer with twice the thickness
+        rates = []
+        for multilayer in ([["CrFeNi", 7.0, 0.001]],
+                           [["CrFeNi", 7.0, 0.0005]] * 2):
+            fluorescence = FisxHelper.getMultilayerFluorescence(
+                                            multilayer,
+                                            [12.0],
+                                            elementsList=["Cr K", "Fe K", "Ni K"],
+                                            secondary=2)
+            rates.append([sum(line["rate"]
+                              for layer in fluorescence[group].values()
+                              for line in layer.values())
+                          for group in ("Cr K", "Fe K", "Ni K")])
+        numpy.testing.assert_allclose(rates[1], rates[0], rtol=1e-3)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -571,6 +588,7 @@ def getSuite(auto=True):
         testSuite.addTest(testXrf("testTrainingDataFit"))
         testSuite.addTest(testXrf("testStainlessSteelDataFit"))
         testSuite.addTest(testXrf("testFisxOneLetterElement"))
+        testSuite.addTest(testXrf("testFisxTertiaryMultilayer"))
     return testSuite
 
 def test(auto=False):

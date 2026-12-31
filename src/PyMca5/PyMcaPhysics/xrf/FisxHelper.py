@@ -402,7 +402,10 @@ def getMultilayerFluorescence(multilayerSample,
     nEnergies = len(energyList)
     #secondary = 2
     #print(" SECONDARY = ", secondary)
-    if Beam and ThreadPoolExecutor and secondary and (nEnergies > 4 or nSampleLayers > 1):
+    # tertiary excitation can only be parallelized by energy
+    parallelizable = secondary <= 1 or nEnergies > 1
+    if Beam and ThreadPoolExecutor and secondary and parallelizable and \
+       (nEnergies > 4 or nSampleLayers > 1):
         if (secondary <= 1) and (nSampleLayers > nEnergies):
             # one thread per layer
             # Sample layer parallelization
