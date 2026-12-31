@@ -543,6 +543,36 @@ class testXrf(unittest.TestCase):
                 "Strategy: Element %s discrepancy too large %.1f %%" % \
                   (element.split()[0], delta))
 
+    def testStrategyFindsLayer(self):
+        from PyMca5.PyMcaIO import specfilewrapper as specfile
+        from PyMca5.PyMcaIO import ConfigDict
+        from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
+
+        y = specfile.Specfile(os.path.join(self.dataDir, "Steel.spe"))[0].mca(1)
+        configuration = ConfigDict.ConfigDict()
+        configuration.read(os.path.join(self.dataDir, "Steel.cfg"))
+        configuration["attenuators"]["Matrix"][1] = "MULTILAYER"
+        # none of the elements of the strategy is in the first layer
+        configuration["multilayer"]["Layer0"] = [1, "Water", 1.0, 0.001]
+        configuration["multilayer"]["Layer1"] = [1, "SRM_1155", 1.0, 1.0]
+        configuration["fit"]["strategyflag"] = 1
+        configuration["SingleLayerStrategy"] = {"layer": "Auto",
+                                                "iterations": 1,
+                                                "completer": "-",
+                                                "peaks": ["Cr K", "Fe Ka"],
+                                                "flags": [1, 1],
+                                                "materials": ["-", "-"]}
+
+        mcaFit = ClassMcaTheory.ClassMcaTheory()
+        mcaFit.configure(configuration)
+        mcaFit.setData(numpy.arange(y.size), y)
+        mcaFit.estimate()
+        mcaFit.startfit(digest=1)
+
+        layers = mcaFit.configure()["multilayer"]
+        self.assertEqual(layers["Layer0"][1], "Water")
+        self.assertEqual(layers["Layer1"][1], "SingleLayerStrategyMaterial")
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -553,6 +583,7 @@ def getSuite(auto=True):
         testSuite.addTest(testXrf("testTrainingDataFilePresence"))
         testSuite.addTest(testXrf("testTrainingDataFit"))
         testSuite.addTest(testXrf("testStainlessSteelDataFit"))
+        testSuite.addTest(testXrf("testStrategyFindsLayer"))
     return testSuite
 
 def test(auto=False):
