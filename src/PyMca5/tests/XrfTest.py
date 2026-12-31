@@ -35,6 +35,11 @@ import os
 import sys
 import numpy
 from io import StringIO
+try:
+    from PyMca5.PyMcaPhysics.xrf import FisxHelper
+    FISX = True
+except ImportError:
+    FISX = False
 
 cfg = """[attenuators]
 kapton = 0, -, 0.0, 0.0, 1.0
@@ -543,6 +548,35 @@ class testXrf(unittest.TestCase):
                 "Strategy: Element %s discrepancy too large %.1f %%" % \
                   (element.split()[0], delta))
 
+    @unittest.skipUnless(FISX, "fisx not available")
+    def testFisxOneLetterElement(self):
+        fluorescence = [
+            FisxHelper.getMultilayerFluorescence([["KCl", 2.0, 0.001]],
+                                                 [12.0],
+                                                 elementsList=elementsList)
+            for elementsList in (["K K"], [["K", "K"]], [[19, "K", "K"]])
+        ]
+        self.assertIn("K K", fluorescence[0])
+        self.assertEqual(fluorescence[0], fluorescence[1])
+        self.assertEqual(fluorescence[0], fluorescence[2])
+
+    @unittest.skipUnless(FISX, "fisx not available")
+    def testFisxTertiaryMultilayer(self):
+        # two identical layers are equivalent to one layer with twice the thickness
+        rates = []
+        for multilayer in ([["CrFeNi", 7.0, 0.001]],
+                           [["CrFeNi", 7.0, 0.0005]] * 2):
+            fluorescence = FisxHelper.getMultilayerFluorescence(
+                                            multilayer,
+                                            [12.0],
+                                            elementsList=["Cr K", "Fe K", "Ni K"],
+                                            secondary=2)
+            rates.append([sum(line["rate"]
+                              for layer in fluorescence[group].values()
+                              for line in layer.values())
+                          for group in ("Cr K", "Fe K", "Ni K")])
+        numpy.testing.assert_allclose(rates[1], rates[0], rtol=1e-3)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -553,6 +587,8 @@ def getSuite(auto=True):
         testSuite.addTest(testXrf("testTrainingDataFilePresence"))
         testSuite.addTest(testXrf("testTrainingDataFit"))
         testSuite.addTest(testXrf("testStainlessSteelDataFit"))
+        testSuite.addTest(testXrf("testFisxOneLetterElement"))
+        testSuite.addTest(testXrf("testFisxTertiaryMultilayer"))
     return testSuite
 
 def test(auto=False):

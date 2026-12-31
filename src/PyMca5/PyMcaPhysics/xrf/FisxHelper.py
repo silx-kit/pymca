@@ -263,13 +263,14 @@ def getMultilayerFluorescence(multilayerSample,
         raise ValueError("Element list not specified")
 
     if len(elementsList):
-        if len(elementsList[0]) == 3:
+        if isinstance(elementsList[0], str):
+            # for example "Fe K"
+            actualElementsList = elementsList
+        elif len(elementsList[0]) == 3:
             # PyMca can send [atomic number, element, peak]
             actualElementsList = [x[1] + " " + x[2] for x in elementsList]
-        elif len(elementsList[0]) == 2:
-            actualElementsList = [x[0] + " " + x[1] for x in elementsList]
         else:
-            actualElementsList = elementsList
+            actualElementsList = [x[0] + " " + x[1] for x in elementsList]
 
     matrixElementsList = []
     for peak in actualElementsList:
@@ -401,7 +402,10 @@ def getMultilayerFluorescence(multilayerSample,
     nEnergies = len(energyList)
     #secondary = 2
     #print(" SECONDARY = ", secondary)
-    if Beam and ThreadPoolExecutor and secondary and (nEnergies > 4 or nSampleLayers > 1):
+    # tertiary excitation can only be parallelized by energy
+    parallelizable = secondary <= 1 or nEnergies > 1
+    if Beam and ThreadPoolExecutor and secondary and parallelizable and \
+       (nEnergies > 4 or nSampleLayers > 1):
         if (secondary <= 1) and (nSampleLayers > nEnergies):
             # one thread per layer
             # Sample layer parallelization
