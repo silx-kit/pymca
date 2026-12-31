@@ -64,7 +64,8 @@ jobs:
             os: ubuntu-latest
             python-version: "3.13"
             BUILD_COMMAND: --wheel
-            QT_BINDING: PyQt5
+            # segfaults: https://www.riverbankcomputing.com/pipermail/pyqt/2026-December/046619.html
+            QT_BINDING: PyQt5!=5.15.12,!=5.15.13
             XVFB_RUN: xvfb-run -a
 
             # MacOS section
