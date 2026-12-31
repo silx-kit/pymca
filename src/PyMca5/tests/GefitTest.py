@@ -85,6 +85,22 @@ class testGefit(unittest.TestCase):
         self.assertAlmostEqual(parameters[0], 3 ** (1 / 3))
         self.assertAlmostEqual(chisq, 0)
 
+    def testSpecfitMinimumWidth(self):
+        from PyMca5.PyMcaMath.fitting import SpecfitFuns
+        from PyMca5.PyMcaMath.fitting import SpecfitFunctions
+
+        # a single high point is best described by a width of almost zero
+        x = numpy.arange(100.0)
+        y = numpy.zeros(100)
+        y[50] = 100.0
+
+        functions = SpecfitFunctions.SpecfitFunctions()
+        start, constraints = functions.estimate_gauss(x, y, numpy.zeros(100))
+        parameters = self.gefit.LeastSquaresFit(
+            SpecfitFuns.gauss, start, xdata=x, ydata=y,
+            sigmadata=numpy.ones(100), constrains=constraints)[0]
+        self.assertGreaterEqual(parameters[2], 0.5)
+
     def testSpecfitStepUpEstimate(self):
         # steep edge: no peak found, the forced one is used
         from PyMca5.PyMcaMath.fitting import Specfit, SpecfitFunctions
@@ -520,6 +536,7 @@ def getSuite(auto=True):
         testSuite.addTest(testGefit("testGefitFixedParameterUncertainty"))
         testSuite.addTest(testGefit("testGefitStartValues"))
         testSuite.addTest(testGefit("testGefitLinearNoInfluence"))
+        testSuite.addTest(testGefit("testSpecfitMinimumWidth"))
         testSuite.addTest(testGefit("testSpecfitStepUpEstimate"))
     return testSuite
 
