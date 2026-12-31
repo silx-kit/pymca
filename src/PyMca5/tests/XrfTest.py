@@ -35,6 +35,11 @@ import os
 import sys
 import numpy
 from io import StringIO
+try:
+    from PyMca5.PyMcaPhysics.xrf import FisxHelper
+    FISX = True
+except ImportError:
+    FISX = False
 
 cfg = """[attenuators]
 kapton = 0, -, 0.0, 0.0, 1.0
@@ -543,6 +548,18 @@ class testXrf(unittest.TestCase):
                 "Strategy: Element %s discrepancy too large %.1f %%" % \
                   (element.split()[0], delta))
 
+    @unittest.skipUnless(FISX, "fisx not available")
+    def testFisxOneLetterElement(self):
+        fluorescence = [
+            FisxHelper.getMultilayerFluorescence([["KCl", 2.0, 0.001]],
+                                                 [12.0],
+                                                 elementsList=elementsList)
+            for elementsList in (["K K"], [["K", "K"]], [[19, "K", "K"]])
+        ]
+        self.assertIn("K K", fluorescence[0])
+        self.assertEqual(fluorescence[0], fluorescence[1])
+        self.assertEqual(fluorescence[0], fluorescence[2])
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -553,6 +570,7 @@ def getSuite(auto=True):
         testSuite.addTest(testXrf("testTrainingDataFilePresence"))
         testSuite.addTest(testXrf("testTrainingDataFit"))
         testSuite.addTest(testXrf("testStainlessSteelDataFit"))
+        testSuite.addTest(testXrf("testFisxOneLetterElement"))
     return testSuite
 
 def test(auto=False):
