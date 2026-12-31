@@ -252,7 +252,7 @@ class PyMcaBatchBuildOutput(object):
                 labels = lines[0].replace("\n", "").split(separator)
                 nlabels = len(labels)
                 nrows = len(lines) - j
-                data = numpy.zeros((nrows, nlabels), numpy.double)
+                data = numpy.full((nrows, nlabels), numpy.nan, numpy.double)
                 inputdata = numpy.zeros((nrows, nlabels), numpy.double)
                 colSelect = list(range(nlabels))
             else:

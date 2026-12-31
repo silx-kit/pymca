@@ -380,6 +380,19 @@ class SpecfitFunctions(object):
 
         return fwhm
 
+    def _limit_fwhm(self, cons, index, x):
+        """
+        Constrain a width of an estimate for the data x
+
+        A width of zero gives no peak. The minimum is half of the distance between
+        two points, because the data cannot show a narrower peak.
+        """
+        span = max(x) - min(x)
+        cons[0][index] = CQUOTED
+        cons[1][index] = 0.5 * span / (len(x) - 1)
+        # far above any width that the data can show
+        cons[2][index] = 10 * span
+
     def estimate_constant(self, xx, yy, zzz, xscaling=1.0, yscaling=None):
         estimated_par = [min(yy)]
         constraints = [[0], [0], [0]]
@@ -544,10 +557,7 @@ class SpecfitFunctions(object):
                 #Setup positive FWHM constrains
                 if self.config['NoConstrainsFlag'] == 0:
                     if self.config['PosFwhmFlag']:
-                                #POSITIVE=1
-                                cons[0][j]=1
-                                cons[1][j]=0
-                                cons[2][j]=0
+                                self._limit_fwhm(cons, j, xx)
                     if self.config['SameFwhmFlag']:
                         if (i != largest_index):
                                 #FACTOR=4
@@ -872,7 +882,7 @@ class SpecfitFunctions(object):
                     newcons[0] [8*i] = CPOSITIVE
             if self.config['PosFwhmFlag']:
                 for i in range(npeaks):
-                    newcons[0] [8*i+2] = CPOSITIVE
+                    self._limit_fwhm(newcons, 8*i+2, xx)
             if self.config['SameFwhmFlag']:
                 for i in range(npeaks):
                     if i != main_peak:
@@ -949,10 +959,7 @@ class SpecfitFunctions(object):
 
                 #Setup positive FWHM constrains
                 if self.config['PosFwhmFlag']:
-                                #POSITIVE=1
-                                cons[0][2]=1
-                                cons[1][2]=0
-                                cons[2][2]=0
+                                self._limit_fwhm(cons, 2, xxx)
 
         return largest,cons
 
@@ -992,17 +999,11 @@ class SpecfitFunctions(object):
 
                 #Setup positive FWHM constrains
                 if self.config['PosFwhmFlag']:
-                                #POSITIVE=1
-                                cons[0][2]=1
-                                cons[1][2]=0
-                                cons[2][2]=0
+                                self._limit_fwhm(cons, 2, xxx)
 
                 #Setup positive FWHM constrains
                 if self.config['PosFwhmFlag']:
-                                #POSITIVE=1
-                                cons[0][3]=1
-                                cons[1][3]=0
-                                cons[2][3]=0
+                                self._limit_fwhm(cons, 3, xxx)
         return largest,cons
 
     def estimate_stepup(self, xxx, yyy, zzz, xscaling=1.0, yscaling=1.0):
@@ -1044,10 +1045,7 @@ class SpecfitFunctions(object):
 
                 #Setup positive FWHM constrains
                 if self.config['PosFwhmFlag']:
-                                #POSITIVE=1
-                                cons[0][2]=1
-                                cons[1][2]=0
-                                cons[2][2]=0
+                                self._limit_fwhm(cons, 2, xxx)
 
         return largest,cons
 
@@ -1149,10 +1147,7 @@ class SpecfitFunctions(object):
         #Setup positive FWHM constrains
         if self.config['NoConstrainsFlag'] == 0:
             if self.config['PosFwhmFlag']:
-                        #POSITIVE=1
-                        cons[0][j]=1
-                        cons[1][j]=0
-                        cons[2][j]=0
+                        self._limit_fwhm(cons, j, xx)
         j=j+1
         return fittedpar,cons
 

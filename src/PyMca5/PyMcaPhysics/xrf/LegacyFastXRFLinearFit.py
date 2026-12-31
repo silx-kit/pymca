@@ -444,6 +444,7 @@ class FastXRFLinearFit(object):
                     i = item[1]
                     badMask = item[2]
                     results[i][badMask] = 0.0
+                    uncertainties[i][badMask] = numpy.nan
                     _logger.warning("WARNING: %d pixels of parameter %s forced to zero",
                                     item[0], freeNames[i])
                 continue
@@ -467,7 +468,7 @@ class FastXRFLinearFit(object):
                 # fit not worth
                 for i in badParameters:
                     results[i][badMask] = 0.0
-                    uncertainties[i][badMask] = 0.0
+                    uncertainties[i][badMask] = numpy.nan
                     _logger.debug("WARNING: %d pixels of parameter %s set to zero",
                                   badMask.sum(), freeNames[i])
             else:
@@ -535,7 +536,7 @@ class FastXRFLinearFit(object):
                 for i in range(nFree):
                     if i in badParameters:
                         results[i][badMask] = 0.0
-                        uncertainties[i][badMask] = 0.0
+                        uncertainties[i][badMask] = numpy.nan
                     else:
                         results[i][badMask] = ddict['parameters'][idx]
                         uncertainties[i][badMask] = ddict['uncertainties'][idx]

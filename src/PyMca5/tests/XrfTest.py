@@ -543,6 +543,26 @@ class testXrf(unittest.TestCase):
                 "Strategy: Element %s discrepancy too large %.1f %%" % \
                   (element.split()[0], delta))
 
+    def testUncertaintyOfAbsentElement(self):
+        from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
+        from PyMca5.tests import XrfData
+
+        # Steel.spe has no arsenic, the linear fit gives an area of zero
+        data, _ = XrfData.generateXRFData(nRows=1, nColumns=1)
+        configuration = XrfData.generateXRFConfig()
+        configuration["fit"]["linearfitflag"] = 1
+        mcaFit = ClassMcaTheory.ClassMcaTheory()
+        mcaFit.configure(configuration)
+        mcaFit.setData(numpy.arange(data.shape[-1]), data[0, 0, 0])
+        mcaFit.estimate()
+        _, result = mcaFit.startFit(digest=1)
+
+        group = result["As K"]
+        peaks = group["peaks"] + [peak + "esc" for peak in group["escapepeaks"]]
+        for line in [group] + [group[peak] for peak in peaks]:
+            self.assertEqual(line["fitarea"], 0)
+            self.assertTrue(numpy.isnan(line["sigmaarea"]))
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -553,6 +573,7 @@ def getSuite(auto=True):
         testSuite.addTest(testXrf("testTrainingDataFilePresence"))
         testSuite.addTest(testXrf("testTrainingDataFit"))
         testSuite.addTest(testXrf("testStainlessSteelDataFit"))
+        testSuite.addTest(testXrf("testUncertaintyOfAbsentElement"))
     return testSuite
 
 def test(auto=False):
