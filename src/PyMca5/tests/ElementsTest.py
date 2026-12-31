@@ -311,6 +311,31 @@ class testElements(unittest.TestCase):
             self.assertTrue(abs(c1[key] - c2[key]) < 1.0e-7,
                             "Inconsistent calculation for element %s" % key)
 
+    def testDetectorEfficiencyWithoutEscape(self):
+        # the Se K lines are just above the K edge of Ge: many photons escape
+        # from a germanium detector and almost none from a silicon detector
+        rates = {}
+        for material in ["Si", "Ge"]:
+            fluorescence = self._elements.getFluorescence(["Se", 1.0, 0.001],
+                                                          15.0,
+                                                          elementsList=[[34, "Se", "K"]],
+                                                          detector=[material, 1.0, 1000.0])
+            rates[material] = fluorescence["Se"]["rates"]["K xrays"]
+
+        # all photons are absorbed in both detectors
+        self.assertAlmostEqual(rates["Ge"] / rates["Si"], 0.85, delta=0.02)
+
+    def testEscapeFractionsMatchEscapePeaks(self):
+        # K and L lines of the detector, below and above the edges
+        energies = [1.5, 3.0, 4.5, 11.2, 40.0]
+        for material in ["Si", "Ge", "Cd1Te1"]:
+            expected = [sum([peak[1] for peak in
+                             self._elements.getEscape([material, 1.0, 1.0], energy,
+                                                      ethreshold=0.0)])
+                        for energy in energies]
+            fractions = self._elements._getEscapeFractions(material, energies)
+            numpy.testing.assert_allclose(fractions, expected, rtol=1.0e-10)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -323,6 +348,8 @@ def getSuite(auto=True):
         testSuite.addTest(testElements("testElementCrossSectionsCalculation"))
         testSuite.addTest(testElements("testMaterialCrossSectionsCalculation"))
         testSuite.addTest(testElements("testMaterialCompositionCalculation"))
+        testSuite.addTest(testElements("testDetectorEfficiencyWithoutEscape"))
+        testSuite.addTest(testElements("testEscapeFractionsMatchEscapePeaks"))
     return testSuite
 
 def test(auto=False):

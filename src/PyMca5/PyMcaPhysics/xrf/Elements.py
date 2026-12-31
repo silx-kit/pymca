@@ -860,6 +860,57 @@ def getEscape(matrix, energy, ethreshold=None, ithreshold=None, nthreshold = Non
     #return outputDict
 
 
+def _getEscapeFractions(material, energies):
+    """
+    Fraction of the photons absorbed in a thick detector that end up in an escape
+    peak, for each energy
+
+    It is the sum of the rates of getEscape([material, 1.0, 1.0], energy)
+    without building the peaks.
+    """
+    shells = ['K', 'L1', 'L2', 'L3', 'M1', 'M2', 'M3', 'M4', 'M5']
+    energies = list(energies)
+    total = getMaterialMassAttenuationCoefficients(material, 1.0, energies)['total']
+    total = numpy.array(total)
+    fractions = numpy.zeros(len(energies))
+    composition = getMaterialMassFractions([material], [1.0])
+    for element, massFraction in composition.items():
+        # the lines do not depend on the excitation energy
+        elementDict = _getUnfilteredElementDict(element, None)
+        # 'Ka xrays' and 'Kb xrays' repeat the lines of 'K xrays'
+        lines = [line for rays in ['K xrays', 'L xrays', 'M xrays']
+                 for line in elementDict.get(rays, [])]
+        lineShells = [0 if line[0] == "K" else shells.index(line[0:2]) for line in lines]
+        rates = numpy.array([elementDict[line]['rate'] for line in lines])
+        lineTotal = getMaterialMassAttenuationCoefficients(
+            material, 1.0, [elementDict[line]['energy'] for line in lines])['total']
+
+        # one row per line and one column per excitation energy
+        weights = numpy.array([_getFluorescenceWeights(element, energy, normalize=False)
+                               for energy in energies]).T[lineShells]
+        photo = getMaterialMassAttenuationCoefficients(element, 1.0, energies)['photo']
+        notalone = 0.5 * massFraction * numpy.array(photo) / total
+        ratio = numpy.array(lineTotal)[:, None] / total
+        escape = notalone * (1.0 - ratio * numpy.log(1.0 + 1.0 / ratio))
+        # extremely thin case
+        escape = numpy.minimum(notalone * total, escape)
+        fractions += rates.dot(weights * escape)
+    return fractions
+
+
+def _getDetectorEfficiency(detector, energies):
+    """
+    Fraction of the photons that end up in the main peak, for each energy
+
+    detector is a list that starts with material, density, thickness
+    """
+    material, density, thickness = detector[:3]
+    coeffs = getMaterialMassAttenuationCoefficients(material, 1.0, energies)['total']
+    absorbed = 1.0 - numpy.exp(-density * thickness * numpy.array(coeffs))
+    escaped = _getEscapeFractions(material, energies)
+    return absorbed * (1.0 - escaped)
+
+
 def _filterPeaks(peaklist, ethreshold = None, ithreshold = None,
                  nthreshold = None,
                  absoluteithreshold=None,
@@ -1082,26 +1133,9 @@ def _getAttFilteredElementDict(elementsList,
 
             #detector term
             if detector is not None:
-                formula   = detector[0]
-                thickness = detector[1] * detector[2]
-                coeffs   =  thickness * numpy.array(getMaterialMassAttenuationCoefficients(formula,1.0,energies)['total'])
-                try:
-                    trans = (1.0 - numpy.exp(-coeffs))
-                except OverflowError:
-                    #deal with underflows reported as overflows
-                    trans = numpy.ones(len(energies), numpy.float64)
-                    for i in range(len(energies)):
-                        coef = coeffs[i]
-                        if coef < 0.0:
-                            raise ValueError("Positive exponent in detector transmission term")
-                        else:
-                            try:
-                                trans[i] = 1.0 - numpy.exp(-coef)
-                            except OverflowError:
-                                #if we are here we know it is not an overflow and trans[i] has the proper value
-                                pass
+                efficiency = _getDetectorEfficiency(detector, energies)
                 for i in range(len(rates)):
-                    rates[i] *= trans[i]
+                    rates[i] *= efficiency[i]
             i = 0
             for transition in transitions:
                 outputDict[ele][transition]['rate'] = rates[i] * 1
@@ -1589,26 +1623,9 @@ def getScattering(matrix, energy, attenuators = None, alphain = None, alphaout =
 
             #detector term
             if detector is not None:
-                formula   = detector[0]
-                thickness = detector[1] * detector[2]
-                coeffs   =  thickness * numpy.array(getMaterialMassAttenuationCoefficients(formula,1.0,energies)['total'])
-                try:
-                    trans = (1.0 - numpy.exp(-coeffs))
-                except OverflowError:
-                    #deal with underflows reported as overflows
-                    trans = numpy.ones(len(rates), numpy.float64)
-                    for i in range(len(rates)):
-                        coef = coeffs[i]
-                        if coef < 0.0:
-                            raise ValueError("Positive exponent in attenuators transmission term")
-                        else:
-                            try:
-                                trans[i] = 1.0 - numpy.exp(-coef)
-                            except OverflowError:
-                                #if we are here we know it is not an overflow and trans[i] has the proper value
-                                pass
+                efficiency = _getDetectorEfficiency(detector, energies)
                 for i in range(len(rates)):
-                    rates[i] *= trans[i]
+                    rates[i] *= efficiency[i]
             #matrix term
             formula   = matrix[0]
             thickness = matrix[1] * matrix[2]
@@ -1848,27 +1865,9 @@ def getFluorescence(matrix, energy, attenuators = None,
 
             #detector term
             if detector is not None:
-                formula   = detector[0]
-                thickness = detector[1] * detector[2]
-                coeffs   =  thickness * numpy.array(getMaterialMassAttenuationCoefficients(formula,1.0,energies)['total'])
-                try:
-                    trans = (1.0 - numpy.exp(-coeffs))
-                except OverflowError:
-                    #deal with underflows reported as overflows
-                    trans = numpy.ones(len(rates), numpy.float64)
-                    for i in range(len(rates)):
-                        coef = coeffs[i]
-                        if coef < 0.0:
-                            raise ValueError(\
-                                "Positive exponent in attenuators transmission term")
-                        else:
-                            try:
-                                trans[i] = 1.0 - numpy.exp(-coef)
-                            except OverflowError:
-                                #if we are here we know it is not an overflow and trans[i] has the proper value
-                                pass
+                efficiency = _getDetectorEfficiency(detector, energies)
                 for i in range(len(rates)):
-                    rates[i] *= trans[i]
+                    rates[i] *= efficiency[i]
             #matrix term
             formula   = matrix[0]
             thickness = matrix[1] * matrix[2]

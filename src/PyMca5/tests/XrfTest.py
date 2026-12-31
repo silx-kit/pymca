@@ -543,6 +543,20 @@ class testXrf(unittest.TestCase):
                 "Strategy: Element %s discrepancy too large %.1f %%" % \
                   (element.split()[0], delta))
 
+    def testEscapePeaksConserveCounts(self):
+        from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
+        from PyMca5.PyMcaPhysics.xrf import Elements
+
+        energy = 11.2
+        # the detector absorbs all photons
+        mainPeak = Elements._getDetectorEfficiency(["Ge", 1.0, 1000.0], [energy])[0]
+        mcaFit = ClassMcaTheory.ClassMcaTheory()
+        for useFisx in [False, True]:
+            mcaFit.useFisxEscape(useFisx)
+            escapePeaks = mcaFit._getEscapePeaks("Ge", [energy], 0.010, 1.0e-7, 100)[0]
+            total = mainPeak * (1.0 + sum([peak[1] for peak in escapePeaks]))
+            self.assertAlmostEqual(total, 1.0, delta=0.001)
+
 def getSuite(auto=True):
     testSuite = unittest.TestSuite()
     if auto:
@@ -553,6 +567,7 @@ def getSuite(auto=True):
         testSuite.addTest(testXrf("testTrainingDataFilePresence"))
         testSuite.addTest(testXrf("testTrainingDataFit"))
         testSuite.addTest(testXrf("testStainlessSteelDataFit"))
+        testSuite.addTest(testXrf("testEscapePeaksConserveCounts"))
     return testSuite
 
 def test(auto=False):

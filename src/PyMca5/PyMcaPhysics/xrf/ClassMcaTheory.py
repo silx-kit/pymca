@@ -132,6 +132,52 @@ class McaTheory(object):
         else:
             self.__USE_FISX_ESCAPE = False
 
+    def _getEscapePeaks(self, detele, energies, ethreshold, ithreshold, nthreshold):
+        """
+        Escape peaks [energy, rate, label] of the lines at the given energies
+
+        The rates are relative to the main peak.
+        """
+        if self.__USE_FISX_ESCAPE:
+            _logger.debug("Using fisx escape")
+            xcom = FisxHelper.xcom
+            detector_composition = Elements.getMaterialMassFractions([detele], [1.0])
+            xcom.updateEscapeCache(detector_composition,
+                                   energies,
+                                   energyThreshold=ethreshold,
+                                   intensityThreshold=ithreshold,
+                                   nThreshold=nthreshold)
+
+        # the rates of the peaks are relative to the absorbed photons, and
+        # the photons that escape are not in the main peak
+        mainFractions = 1.0 - Elements._getEscapeFractions(detele, energies)
+        escapePeaks = []
+        for energy, mainFraction in zip(energies, mainFractions):
+            if self.__USE_FISX_ESCAPE:
+                peaks = xcom.getEscape(detector_composition,
+                                       energy,
+                                       energyThreshold=ethreshold,
+                                       intensityThreshold=ithreshold,
+                                       nThreshold=nthreshold)
+                peaks = [[peaks[x]["energy"],
+                          peaks[x]["rate"],
+                          x[:-3].replace("_"," ")] for x in peaks]
+                peaks = Elements._filterPeaks(peaks,
+                                              ethreshold=ethreshold,
+                                              ithreshold=ithreshold,
+                                              nthreshold=nthreshold,
+                                              absoluteithreshold=True,
+                                              keeptotalrate=False)
+            else:
+                peaks = Elements.getEscape([detele, 1.0, 1.0],
+                                           energy,
+                                           ethreshold=ethreshold,
+                                           ithreshold=ithreshold,
+                                           nthreshold=nthreshold)
+
+            escapePeaks.append([[peak[0], peak[1] / mainFraction, peak[2]] for peak in peaks])
+        return escapePeaks
+
     def enableOptimizedLinearFit(self):
         self._batchFlag = True
 
@@ -467,39 +513,10 @@ class McaTheory(object):
             PEAKS0ESCAPE.append([])
             _nescape_ = 0
             if self.config['fit']['escapeflag']:
-                if self.__USE_FISX_ESCAPE:
-                    _logger.debug("Using fisx escape")
-                    xcom = FisxHelper.xcom
-                    detector_composition = Elements.getMaterialMassFractions([detele],
-                                                                             [1.0])
-                    xcom.updateEscapeCache(detector_composition,
-                                           [newpeaks[i][1] for i in range(len(newpeaks))],
-                                           energyThreshold=ethreshold,
-                                           intensityThreshold=ithreshold,
-                                           nThreshold=nthreshold)
-                    for i in range(len(newpeaks)):
-                        _esc_ = xcom.getEscape(detector_composition,
-                                       newpeaks[i][1],
-                                       energyThreshold=ethreshold,
-                                       intensityThreshold=ithreshold,
-                                       nThreshold=nthreshold)
-                        _esc_ = [[_esc_[x]["energy"],
-                                  _esc_[x]["rate"],
-                                   x[:-3].replace("_"," ")] for x in _esc_]
-                        _esc_ = Elements._filterPeaks(_esc_, ethreshold=ethreshold,
-                                          ithreshold=ithreshold,
-                                          nthreshold=nthreshold,
-                                           absoluteithreshold=True,
-                                           keeptotalrate=False)
-                        PEAKS0ESCAPE[-1].append(_esc_)
-                        _nescape_ += len(_esc_)
-                else:
-                    for i in range(len(newpeaks)):
-                        _esc_ = Elements.getEscape([detele,1.0,1.0], newpeaks[i][1],
-                                            ethreshold=ethreshold, ithreshold=ithreshold,
-                                            nthreshold=nthreshold)
-                        PEAKS0ESCAPE[-1].append(_esc_)
-                        _nescape_ += len(_esc_)
+                PEAKS0ESCAPE[-1] = self._getEscapePeaks(
+                    detele, [peak[1] for peak in newpeaks],
+                    ethreshold, ithreshold, nthreshold)
+                _nescape_ = sum([len(peaks) for peaks in PEAKS0ESCAPE[-1]])
             PEAKS0.append(numpy.array(newpeaks))
             PEAKS0NAMES.append(newpeaksnames)
             #print ele,"PEAKS0ESCAPE[-1] = ",PEAKS0ESCAPE[-1]
@@ -777,39 +794,10 @@ class McaTheory(object):
                     PEAKS0ESCAPE.append([])
                     _nescape_ = 0
                     if self.config['fit']['escapeflag']:
-                        if self.__USE_FISX_ESCAPE:
-                            _logger.debug("Using fisx escape")
-                            xcom = FisxHelper.xcom
-                            detector_composition = Elements.getMaterialMassFractions([detele],
-                                                                             [1.0])
-                            xcom.updateEscapeCache(detector_composition,
-                                                   [newpeaks[i][1] for i in range(len(newpeaks))],
-                                                   energyThreshold=ethreshold,
-                                                   intensityThreshold=ithreshold,
-                                                   nThreshold=nthreshold)
-                            for i in range(len(newpeaks)):
-                                _esc_ = xcom.getEscape(detector_composition,
-                                               newpeaks[i][1],
-                                               energyThreshold=ethreshold,
-                                               intensityThreshold=ithreshold,
-                                               nThreshold=nthreshold)
-                                _esc_ = [[_esc_[x]["energy"],
-                                          _esc_[x]["rate"],
-                                           x[:-3].replace("_"," ")] for x in _esc_]
-                                _esc_ = Elements._filterPeaks(_esc_, ethreshold=ethreshold,
-                                                  ithreshold=ithreshold,
-                                                  nthreshold=nthreshold,
-                                                   absoluteithreshold=True,
-                                                   keeptotalrate=False)
-                                PEAKS0ESCAPE[-1].append(_esc_)
-                                _nescape_ += len(_esc_)
-                        else:
-                            for i in range(len(newpeaks)):
-                                _esc_ = Elements.getEscape([detele,1.0,1.0], newpeaks[i][1],
-                                                    ethreshold=ethreshold, ithreshold=ithreshold,
-                                                    nthreshold=nthreshold)
-                                PEAKS0ESCAPE[-1].append(_esc_)
-                                _nescape_ += len(_esc_)
+                        PEAKS0ESCAPE[-1] = self._getEscapePeaks(
+                            detele, [peak[1] for peak in newpeaks],
+                            ethreshold, ithreshold, nthreshold)
+                        _nescape_ = sum([len(peaks) for peaks in PEAKS0ESCAPE[-1]])
                     PEAKS0.append(numpy.array(newpeaks))
                     PEAKS0NAMES.append(newpeaksnames)
                     #print ele,"PEAKS0ESCAPE[-1] = ",PEAKS0ESCAPE[-1]
@@ -877,36 +865,10 @@ class McaTheory(object):
                                 PEAKS0ESCAPE.append([])
                                 _nescape_ = 0
                                 if self.config['fit']['escapeflag']:
-                                    if self.__USE_FISX_ESCAPE:
-                                        _logger.debug("Using fisx escape")
-                                        xcom = FisxHelper.xcom
-                                        detector_composition = Elements.getMaterialMassFractions([detele],
-                                                                                                 [1.0])
-                                        xcom.updateEscapeCache(detector_composition,
-                                                               [ene],
-                                                               energyThreshold=ethreshold,
-                                                               intensityThreshold=ithreshold,
-                                                               nThreshold=nthreshold)
-                                        _esc_ = xcom.getEscape(detector_composition,
-                                                       ene,
-                                                       energyThreshold=ethreshold,
-                                                       intensityThreshold=ithreshold,
-                                                       nThreshold=nthreshold)
-                                        _esc_ = [[_esc_[x]["energy"],
-                                                  _esc_[x]["rate"],
-                                                  x[:-3].replace("_"," ")] for x in _esc_]
-                                        _esc_ = Elements._filterPeaks(_esc_, ethreshold=ethreshold,
-                                                              ithreshold=ithreshold,
-                                                              nthreshold=nthreshold,
-                                                              absoluteithreshold=True,
-                                                              keeptotalrate=False)
-                                    else:
-                                        _esc_ = Elements.getEscape([detele,1.0,1.0],
-                                                            ene,
-                                                            ethreshold=ethreshold, ithreshold=ithreshold,
-                                                            nthreshold=nthreshold)
-                                    PEAKS0ESCAPE[-1].append(_esc_)
-                                    _nescape_ += len(_esc_)
+                                    PEAKS0ESCAPE[-1] = self._getEscapePeaks(
+                                        detele, [ene],
+                                        ethreshold, ithreshold, nthreshold)
+                                    _nescape_ = sum([len(peaks) for peaks in PEAKS0ESCAPE[-1]])
                                 r = 1
                                 if not HYPERMET:
                                     if self.config['fit']['escapeflag']:
