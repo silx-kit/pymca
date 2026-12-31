@@ -831,10 +831,13 @@ class McaAdvancedFitBatch(object):
             fitresult0['result'] = result
             fitresult0['fitresult'] = fitresult
             conf = self.mcafit.configure()
+            fluorates = self.mcafit._fluoRates
         else:
             fitresult0 = {}
             fitresult0['result'] = result
             conf = result['config']
+            # the result may come from another configuration
+            fluorates = None
         tconf = self._tool.configure()
         if 'concentrations' in conf:
             tconf.update(conf['concentrations'])
@@ -845,7 +848,8 @@ class McaAdvancedFitBatch(object):
         try:
             concentrations = self._tool.processFitResult(config=tconf,
                             fitresult=fitresult0,
-                            elementsfrommatrix=False)
+                            elementsfrommatrix=False,
+                            fluorates=fluorates)
         except Exception:
             _logger.error("error in concentrations")
             _logger.error(str(sys.exc_info()[0:-1]))
